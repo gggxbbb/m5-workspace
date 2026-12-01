@@ -1,6 +1,6 @@
 # M5Stack 知识库
 
-Arduino 开发知识库，事实来源均为 M5Stack 官方文档，未核实项标注 [未确认]。
+收录 M5Stack Arduino 开发资料、嵌入式专题和相关开发板调研。各篇注明资料来源和验证范围，未核实项标注 [未确认]。
 
 ## 设备
 
@@ -8,6 +8,10 @@ Arduino 开发知识库，事实来源均为 M5Stack 官方文档，未核实项
 |---|---|---|---|
 | [m5stick-s3.md](m5stick-s3.md) | M5StickS3 (K150) | `m5stack:esp32:m5stack_sticks3` | M5Unified / M5GFX / M5PM1 |
 | [cardputer-adv.md](cardputer-adv.md) | Cardputer-Adv (K132-Adv) | `m5stack:esp32:m5stack_cardputer`（与初代共用，无 Adv 专属条目） | M5Cardputer ≥1.1.0 / M5Unified |
+
+## 乐鑫开发板
+
+- [ESP-Mosaico](esp-mosaico.md)（ESP32-S31）。记录 CoreBoard 版本、扩展模块、固件恢复，以及 Chat Coding、Vibe Coding、ESP-IDF 和 Arduino 开发方式。
 
 ## 官方 API/Demo 页汇总（docs.m5stack.com 全量收录）
 
