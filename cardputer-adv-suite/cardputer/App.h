@@ -57,7 +57,7 @@ class App {
   void radio();
   void usb();
   void audioTick();
-  bool momentary=false,turboPrior=false,gesturing=false;
+  bool gesturing=false;
   float pitchZero=0, rollZero=0;
   int gestureSpeed=0, demoTone=0;
   unsigned gestureAt=0,lastShake=0;

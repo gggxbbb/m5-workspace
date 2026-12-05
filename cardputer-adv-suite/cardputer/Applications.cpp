@@ -92,6 +92,7 @@ void App::drawCard(JsonObjectConst card,size_t i) {
   d.setTextSize(1);
   if(oneRow)ui.line(x+width/2,y+18,width/2,extra,Panel::accent);
   if(r.h>60){ui.line(x,y+35,width,extra,Panel::accent);ui.line(x,y+52,width,updated,Panel::muted);}
+  else if(flag=="旧")ui.line(x,y+31,width,updated,Panel::muted);
   if(chart)plot(x,y+70,width,19,trend);
 }
 void App::openApp(String type,String binding) {

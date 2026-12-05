@@ -162,16 +162,21 @@ bool Feeds::tick(DeviceState& state) {
   }
   if(busy || !state.online())return changed;
   Job* job=nullptr;
+  JsonArrayConst hosts=state.config["servers"];
   if(!state.apiKey.isEmpty() && everTimed &&
      (balanceDue || now-balanceTried>=(alerts&&peak?15000u:300000u))) {
     job=new(std::nothrow) Job;
     if(job){job->key=state.apiKey;balanceDue=false;balanceTried=now;}
-  } else for(JsonObjectConst s:state.config["servers"].as<JsonArrayConst>()) {
+  } else for(size_t offset=0;offset<hosts.size();++offset) {
+    size_t index=(nextServer+offset)%hosts.size();
+    JsonObjectConst s=hosts[index];
     String id=s["id"].as<String>();auto& item=servers[id];
     bool capture=rawState=="queued" && rawServer==id;
+    if(rawState=="queued" && !capture)continue;
     if(!capture && item.finished && now-item.finished<s["refresh"].as<unsigned>()*1000)continue;
     job=new(std::nothrow) Job;
     if(job){
+      nextServer=index+1;
       job->id=id;job->host=s["host"].as<String>();job->connectHost=s["connectHost"].as<String>();
       if(job->connectHost.isEmpty())job->connectHost=job->host;
       job->port=s["port"];job->protocol=s["protocol"];job->timeout=s["timeout"];

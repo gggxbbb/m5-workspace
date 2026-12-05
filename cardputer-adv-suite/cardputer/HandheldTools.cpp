@@ -46,9 +46,10 @@ String startRadio(){
   portENTER_CRITICAL(&mux);stats={};portEXIT_CRITICAL(&mux);lastSend=0;radio=true;return "";
 }
 void stopRadio(){if(radio){radio=false;esp_now_deinit();}}
-void tick(unsigned interval){
+void tick(unsigned interval,bool powerEnabled){
   uint32_t now=millis();
-  if(requested.exchange(false) && usbConnected()){power.press(SYSTEM_CONTROL_POWER_OFF);releaseAt=now+100;}
+  if(!powerEnabled)cancelPower();
+  if(requested.exchange(false) && powerEnabled && usbConnected()){power.press(SYSTEM_CONTROL_POWER_OFF);releaseAt=now+100;}
   if(releaseAt && int32_t(now-releaseAt)>=0){power.release();releaseAt=0;}
   if(radio && (!lastSend || now-lastSend>=interval)){
     const uint8_t msg[]={'p','i','n','g',0};lastSend=now;

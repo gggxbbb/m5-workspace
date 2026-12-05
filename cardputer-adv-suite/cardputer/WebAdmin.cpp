@@ -13,28 +13,61 @@ void WebAdmin::open(DeviceState& state) {
   if(!registered) {
     const char* headers[]={"Origin","Cookie","X-Cardputer"};
     http.collectHeaders(headers,3);
-    http.onNotFound([this]{request();});
+    pending=xSemaphoreCreateBinary();
+    handled=xSemaphoreCreateBinary();
+    http.onNotFound([this]{handleIncoming();});
+    if(!pending || !handled || xTaskCreatePinnedToCore([](void* self){
+        static_cast<WebAdmin*>(self)->serve();
+      },"suite-http",6144,this,1,nullptr,0)!=pdPASS)abort();
     registered=true;
   }
   if(!active) {
-    http.begin(); active=true;
+    ++generation;active=true;
   }
   if(code.isEmpty()) code=String(100000+esp_random()%900000);
   lastUse=millis();
 }
 void WebAdmin::close() {
-  http.stop();active=false;code="";
+  active=false;++generation;code="";
   for(auto& session:sessions)session={};
   if(device) device->stopHotspot();
 }
 void WebAdmin::tick() {
-  if(!active)return;
-  if(millis()-lastUse>300000){close();return;}
-  http.handleClient();
+  if(active && millis()-lastUse>300000)close();
+  if(!registered || xSemaphoreTake(pending,0)!=pdTRUE)return;
+  if(active && requestGeneration==generation.load())request();
+  else reply(403,"管理会话已关闭");
+  xSemaphoreGive(handled);
+}
+void WebAdmin::serve() {
+  bool listening=false;
+  for(;;){
+    uint32_t current=generation.load();
+    if(listening && (!active || current!=listenerGeneration)){http.stop();listening=false;}
+    if(active && !listening){http.begin();listening=true;listenerGeneration=current;}
+    if(listening)http.handleClient();
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+void WebAdmin::handleIncoming() {
+  // 主循环处理设备状态。网络任务在此等待，独占后续的网络发送。
+  requestGeneration=listenerGeneration;
+  content=Content::Json;responseStatus=200;responseBody="";
+  xSemaphoreGive(pending);
+  if(xSemaphoreTake(handled,portMAX_DELAY)!=pdTRUE)abort();
+  if(active && requestGeneration==generation.load()){
+    switch(content){
+      case Content::Page: http.send_P(200,"text/html; charset=utf-8",webPage);break;
+      case Content::Raw: http.streamFile(responseFile,"application/json");break;
+      case Content::Json: http.send(responseStatus,"application/json; charset=utf-8",responseBody);break;
+    }
+  }
+  responseFile.close();
+  responseBody=String();
 }
 void WebAdmin::reply(int status,const String& message) {
   JsonDocument d;d["message"]=message;
-  String json;serializeJson(d,json);http.send(status,"application/json; charset=utf-8",json);
+  responseStatus=status;serializeJson(d,responseBody);
 }
 void WebAdmin::describe() {
   JsonDocument out;
@@ -52,7 +85,7 @@ void WebAdmin::describe() {
   auto types=out["types"].to<JsonArray>();
   for(auto t:suite::cardTypes){auto o=types.add<JsonObject>();o["id"]=t.id;o["name"]=t.label;o["resize"]=t.resizable;}
   if(out.overflowed()){reply(503,"内存不足");return;}
-  String json;serializeJson(out,json);http.send(200,"application/json; charset=utf-8",json);
+  serializeJson(out,responseBody);
 }
 void WebAdmin::request() {
   String local=http.client().localIP().toString();
@@ -62,7 +95,7 @@ void WebAdmin::request() {
   http.sendHeader("X-Frame-Options","DENY");
   http.sendHeader("X-Content-Type-Options","nosniff");
   if(http.method()==HTTP_GET && http.uri()=="/") {
-    http.send_P(200,"text/html; charset=utf-8",webPage);return;
+    content=Content::Page;return;
   }
   bool post=http.method()==HTTP_POST;
   String origin=http.header("Origin");
@@ -91,15 +124,15 @@ void WebAdmin::request() {
   if(!post && http.uri()=="/api"){describe();return;}
   if(!post && http.uri()=="/raw"){
     if(feeds.rawState!="ready" || feeds.rawServer!=http.arg("id")){reply(404,"尚无诊断结果");return;}
-    File file=LittleFS.open("/motd.json","r");
-    if(!file){reply(503,"无法读取诊断结果");return;}
-    http.streamFile(file,"application/json");return;
+    responseFile=LittleFS.open("/motd.json","r");
+    if(!responseFile){reply(503,"无法读取诊断结果");return;}
+    content=Content::Raw;return;
   }
   if(!post && http.uri()=="/revision"){
     JsonDocument d;d["revision"]=device->revision();d["network"]=device->networkMessage;
     d["rawState"]=feeds.rawState;d["rawError"]=feeds.rawError;
     d["fanMessage"]=String(fan.read().message);
-    String body;serializeJson(d,body);http.send(200,"application/json",body);return;
+    serializeJson(d,responseBody);return;
   }
   if(!post){reply(404,"未知页面");return;}
   String body=http.arg("plain");
@@ -145,7 +178,7 @@ void WebAdmin::request() {
       out["running"]=n==WIFI_SCAN_RUNNING;
       for(int i=0;i<n;++i){auto item=networks.add<JsonObject>();item["ssid"]=WiFi.SSID(i);item["open"]=WiFi.encryptionType(i)==WIFI_AUTH_OPEN;}
       if(n>=0)WiFi.scanDelete();
-      String payload;serializeJson(out,payload);http.send(200,"application/json",payload);return;
+      serializeJson(out,responseBody);return;
     } else {reply(404,"未知操作");return;}
   }
   reply(err.length()?422:200,err.length()?err:"已受理");
@@ -173,6 +206,8 @@ void App::web() {
   else rows.push_back({"开启直连热点",[this]{String err=state.startHotspot();if(err.length())ui.notice(err);else web();}});
   rows.push_back({"网页二维码 · "+(state.hasHotspot()?WiFi.softAPIP():WiFi.localIP()).toString(),[qr]{qr(false);}});
   rows.push_back({"配对码 "+admin.code,[qr]{qr(false);}});
-  rows.push_back({"关闭管理",[this]{admin.close();home();}});
-  ui.menu("网页管理",std::move(rows),[this]{home();});
+  auto close=[this]{admin.close();home();};
+  rows.push_back({"保持管理并返回桌面",[this]{home();}});
+  rows.push_back({"关闭管理",close});
+  ui.menu("网页管理",std::move(rows),close);
 }

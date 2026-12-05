@@ -24,6 +24,9 @@ void App::usb(){
   bool wasArmed=handheld::powerArmed();
   auto confirm=[this](bool next){
     ui.custom(next?"下次连接时关机":"关闭当前 Windows 电脑","持续按住 Enter 两秒确认  Esc 取消",[=](Key k){
+      if(!state.config["settings"]["usbEnabled"].as<bool>()){
+        handheld::cancelPower();toolsMenu();ui.notice("USB 电源控制已关闭");return;
+      }
       if(k.back()&&!k.held&&!k.released){usb();return;}
       if(k.enter&&!k.released&&k.held>=2000){
         if(!next && !handheld::usbConnected()){ui.notice("请连接目标电脑");return;}

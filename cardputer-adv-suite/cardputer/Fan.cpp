@@ -13,6 +13,38 @@ bool Fan::send(Command cmd) {
   begin();
   return xQueueSend(queue,&cmd,0)==pdTRUE;
 }
+bool Fan::startMomentary(bool previous) {
+  portENTER_CRITICAL(&lock);
+  bool available=view.connected && boost==Boost::Idle;
+  if(available){previousTurbo=previous;boost=Boost::Start;}
+  portEXIT_CRITICAL(&lock);
+  return available;
+}
+void Fan::stopMomentary() {
+  portENTER_CRITICAL(&lock);
+  if(boost==Boost::Held || boost==Boost::Start)boost=Boost::Restore;
+  portEXIT_CRITICAL(&lock);
+}
+void Fan::updateMomentary() {
+  const uint32_t now=millis();
+  portENTER_CRITICAL(&lock);
+  if(!view.connected)boost=Boost::Idle;
+  if(boost==Boost::Verify && now-restoredAt>=1500){
+    bool observed=view.snapshot.valid && int32_t(view.snapshot.updatedMs-restoredAt)>0;
+    boost=observed && (view.snapshot.turboRemainS!=0)==previousTurbo?Boost::Idle:Boost::Restore;
+  }
+  Boost action=boost;
+  bool target=action==Boost::Start || previousTurbo;
+  portEXIT_CRITICAL(&lock);
+  if(action!=Boost::Start && action!=Boost::Restore)return;
+  if(!client.setTurbo(target))return;
+  portENTER_CRITICAL(&lock);
+  if(boost==action){
+    boost=action==Boost::Start?Boost::Held:Boost::Verify;
+    if(boost==Boost::Verify)restoredAt=now;
+  }
+  portEXIT_CRITICAL(&lock);
+}
 void Fan::scan() {
   client.stopScan();portENTER_CRITICAL(&lock);view.count=0;view.scanning=true;portEXIT_CRITICAL(&lock);
   client.startScan(6);retry=millis()+6500;
@@ -59,7 +91,7 @@ bool Fan::execute(const Command& c) {
 }
 void Fan::run() {
   client.begin({
-    [this](bool connected){portENTER_CRITICAL(&lock);view.connected=connected;if(!connected){view.snapshot.valid=false;view.gear=0;strlcpy(view.message,"风扇已断开",sizeof(view.message));}portEXIT_CRITICAL(&lock);},
+    [this](bool connected){portENTER_CRITICAL(&lock);view.connected=connected;if(!connected){boost=Boost::Idle;view.snapshot.valid=false;view.gear=0;strlcpy(view.message,"风扇已断开",sizeof(view.message));}portEXIT_CRITICAL(&lock);},
     [this](const w96p::Snapshot& s){portENTER_CRITICAL(&lock);view.snapshot=s;portEXIT_CRITICAL(&lock);},
     [this](const char*){
       int n=std::min(12,client.foundCount());
@@ -81,6 +113,7 @@ void Fan::run() {
       strlcpy(view.message,accepted?"已受理":"风扇离线或命令队列已满",sizeof(view.message));
       portEXIT_CRITICAL(&lock);
     }
+    updateMomentary();
     client.update();
     if(retry && int32_t(millis()-retry)>=0){
       retry=0;portENTER_CRITICAL(&lock);view.scanning=false;portEXIT_CRITICAL(&lock);

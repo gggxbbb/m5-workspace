@@ -19,7 +19,7 @@ void App::fanView(){
   ui.custom("风扇","Enter 菜单  空格 开关  上下调速",[this](Key k){
     auto info=fan.read();
     if(k.released){
-      if(k.ch=='b' && momentary){if(info.connected)fan.issue(Fan::Turbo,turboPrior);momentary=false;}
+      if(k.ch=='b')fan.stopMomentary();
       if(k.ch=='g')gesturing=false;
       return;
     }
@@ -38,7 +38,7 @@ void App::fanView(){
     else if(k.ch=='n')fan.issue(Fan::Nature,!snap.natureOn);
     else if(k.ch=='l')fan.issue(Fan::Light,(info.light+1)%5);
     else if(k.ch=='t')fan.issue(Fan::Turbo,!snap.turboRemainS);
-    else if(k.ch=='b'){turboPrior=snap.turboRemainS!=0;momentary=fan.issue(Fan::Turbo,1);}
+    else if(k.ch=='b' && !fan.startMomentary(snap.turboRemainS!=0))ui.notice("正等待读取风扇状态");
     else if(k.ch=='g'){
       M5.Imu.update();auto a=M5.Imu.getImuData().accel;
       pitchZero=atan2f(a.x,hypotf(a.y,a.z));rollZero=a.y;
@@ -46,7 +46,7 @@ void App::fanView(){
     }
   },[this]{
     auto info=fan.read();
-    if(!info.connected){gesturing=false;momentary=false;}
+    if(!info.connected)gesturing=false;
     ui.line(5,20,230,info.connected?info.name:info.scanning?"正在扫描":"未连接 · Enter 选择风扇",Panel::accent);
     if(info.connected && info.snapshot.valid){
       auto s=info.snapshot;
@@ -56,7 +56,7 @@ void App::fanView(){
     }
     ui.line(5,98,230,gesturing?"体感调速":info.message,Panel::muted);
   },[this]{home();});
-  ui.onLeave=[this]{if(momentary && fan.read().connected)fan.issue(Fan::Turbo,turboPrior);momentary=false;gesturing=false;};
+  ui.onLeave=[this]{fan.stopMomentary();gesturing=false;};
 }
 void App::fanMenu(){
   std::vector<Choice> rows={{"连接管理",[this]{fan.issue(Fan::Scan);fanDevices();}},

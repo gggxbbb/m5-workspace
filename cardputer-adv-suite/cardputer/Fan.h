@@ -19,6 +19,8 @@ class Fan {
   bool send(Command cmd);
   bool issue(Op op,int value=0){return send({op,value});}
   State read();
+  bool startMomentary(bool previousTurbo);
+  void stopMomentary();
  private:
   w96p::Client client;
   QueueHandle_t queue=nullptr;
@@ -27,6 +29,11 @@ class Fan {
   bool wanted=false;
   String target;
   uint32_t retry=0;
+  enum class Boost { Idle, Start, Held, Restore, Verify };
+  Boost boost=Boost::Idle;
+  bool previousTurbo=false;
+  uint32_t restoredAt=0;
+  void updateMomentary();
   void run();
   bool execute(const Command& c);
   void scan();

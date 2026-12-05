@@ -47,5 +47,6 @@ class Feeds {
   String appliedKey;
   String detailServer;
   String rawFingerprint;
+  size_t nextServer=0;
 };
 extern Feeds feeds;

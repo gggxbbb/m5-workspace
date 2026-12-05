@@ -30,14 +30,16 @@ void App::keyboard() {
     int index=int(pos.y)*14+int(pos.x);
     if (index<0 || index>=56) continue;
     uint8_t code=keyboard.getKey(pos);
-    bool printable=code>=32 && code<=126;
-    if (!printable && code!=KEY_ENTER && code!=KEY_BACKSPACE) continue;
+    uint8_t base=keyboard.getKeyValue(pos).value_first;
+    bool enter=base==KEY_ENTER, del=base==KEY_BACKSPACE;
+    bool printable=!enter && !del && base!=KEY_TAB && code>=32 && code<=126;
+    if (!printable && !enter && !del) continue;
     uint64_t mask=uint64_t(1)<<index;
     current|=mask;
     if (!(pressed&mask)) {
       Key key;
       key.ch=printable?char(code):0;
-      key.fn=mods.fn; key.opt=mods.opt; key.enter=code==KEY_ENTER; key.del=code==KEY_BACKSPACE;
+      key.fn=mods.fn; key.opt=mods.opt; key.enter=enter; key.del=del;
       heldKeys[index]=key; pressAt[index]=lastRepeat[index]=now;
       pressView[index]=asleep?0:ui.generation;
       dispatch(key);
@@ -75,7 +77,8 @@ void App::tick() {
   state.tick();
   admin.tick();
   if(feeds.tick(state)) ui.dirty=true;
-  handheld::tick(state.config["settings"]["nowInterval"].as<unsigned>());
+  handheld::tick(state.config["settings"]["nowInterval"].as<unsigned>(),
+                 state.config["settings"]["usbEnabled"].as<bool>());
   audioTick();
   keyboard();
   unsigned revision=state.revision();
@@ -125,9 +128,11 @@ void App::tick() {
   }
   if (ui.mode==Panel::Custom && millis()-lastScreen>=(demoTone?100u:500u)) { ui.dirty=true; lastScreen=millis(); }
   if(Serial.available() && Serial.read()=='?') {
-    Serial.printf("suite board=%d adv=%d view=%s wifi=%d heap=%u min=%u largest=%u rev=%u\n",
+    auto radio=handheld::radioStats();
+    Serial.printf("suite board=%d adv=%d view=%s wifi=%d heap=%u min=%u largest=%u rev=%u lan=%s web=%d tx=%lu rx=%lu\n",
       int(M5.getBoard()),int(m5::board_t::board_M5CardputerADV),ui.heading.c_str(),int(state.online()),
-      ESP.getFreeHeap(),ESP.getMinFreeHeap(),ESP.getMaxAllocHeap(),state.revision());
+      ESP.getFreeHeap(),ESP.getMinFreeHeap(),ESP.getMaxAllocHeap(),state.revision(),WiFi.localIP().toString().c_str(),
+      int(admin.active.load()),(unsigned long)radio.attempts,(unsigned long)radio.received);
   }
   unsigned timeout=state.config["settings"]["sleep"].as<unsigned>();
   if (timeout && !asleep && millis()-lastInput>timeout*1000) { asleep=true; M5Cardputer.Display.setBrightness(0); }

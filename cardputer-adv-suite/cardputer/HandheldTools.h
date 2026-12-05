@@ -13,5 +13,5 @@ String startRadio();
 void stopRadio();
 bool radioActive();
 RadioStats radioStats();
-void tick(unsigned interval);
+void tick(unsigned interval,bool powerEnabled);
 }
