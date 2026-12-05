@@ -251,12 +251,14 @@ struct Client::Impl {
             qHead = (qHead + 1) % kMaxQueue;
             qCount--;
             nextAttemptMs = 0;
+            if (cb.onWrite) cb.onWrite(true);
             return;
         }
         if (++j.attempts >= kWriteRetries) {    // 重试耗尽，丢弃（§8.6）
             qHead = (qHead + 1) % kMaxQueue;
             qCount--;
             nextAttemptMs = 0;
+            if (cb.onWrite) cb.onWrite(false);
         } else {
             nextAttemptMs = now + kWriteRetryDelayMs;
         }

@@ -86,7 +86,7 @@ JSON Lines @ 115200，见 [docs/adr/0002-jsonl-serial-protocol.md](docs/adr/0002
 
 按 [DeepSeek 官方定价页](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)（已于 **2026-11-21** 再次核实最新页面原文）：北京时间周一至周五（**不含中国法定节假日**）的 **09:00–12:00**、**14:00–18:00** 为高峰，其余时段为空闲（空闲时段价格为高峰时段的一半）。周末和法定节假日全天低谷，倒计时会自动跳过这些日期。上位机可覆盖每日高峰时刻范围，但周末/节假日日期规则不被覆盖。
 
-固件（`LiangziUi/src/LiangziModel.h`）当前内置国务院办公厅公布的 **2026 年**（国办发明电〔2025〕7号）与 **2027 年**（国办发明电〔2026〕10号，2026-11-05 发布）完整放假日期；进入 2028 年前需依据当年通知更新 `isChinaPublicHoliday()`。
+固件（[LiangziModel.h](../lib/LiangziModel/src/LiangziModel.h)）当前内置国务院办公厅公布的 **2026 年**（国办发明电〔2025〕7号）与 **2027 年**（国办发明电〔2026〕10号，2026-11-05 发布）完整放假日期；进入 2028 年前需依据当年通知更新 `isChinaPublicHoliday()`。
 
 ## 已知限制
 

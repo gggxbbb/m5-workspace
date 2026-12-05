@@ -138,7 +138,7 @@ TS  1726389600
 ### 5.1 编译（StickS3，TinyUSB OTG 模式 + CDC 日志）
 
 ```bash
-arduino-cli compile --libraries ./w96p-remote/lib \
+arduino-cli compile --libraries ./lib \
   --fqbn m5stack:esp32:m5stack_sticks3:USBMode=default,CDCOnBoot=cdc \
   w96p-remote/tools/usb-vfs
 ```

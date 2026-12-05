@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -59,7 +60,8 @@ struct Result {
 
 // connectHost 可指定实际连接目标；serverHost 保留握手中的服务器名称。
 Result query(Transport& transport, const char* serverHost, const char* connectHost,
-             uint16_t port, int32_t protocol = 47, uint32_t timeoutMs = 5000);
+             uint16_t port, int32_t protocol = 47, uint32_t timeoutMs = 5000, bool retainRaw = true,
+             const std::function<bool(const uint8_t*,size_t)>& copyJson = {});
 bool parseStatusJson(const std::string& rawJson, Result& result);
 const char* stageName(Stage stage);
 

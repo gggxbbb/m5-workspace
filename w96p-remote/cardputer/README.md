@@ -1,6 +1,5 @@
-# cardputer 分支（占位）
+# Cardputer-Adv 风扇遥控器
 
-W96P 风扇遥控器的 Cardputer-Adv 版本，待实施。
+风扇控制位于 [Cardputer-Adv 综合固件](../../cardputer-adv-suite/README.md)。在桌面按 `F` 打开遥控器，按回车进入连接管理。键盘可切换档位、调整风速、设置定时，也可按住 `G` 使用体感调速。
 
-交互设计见 `../docs/sticks3-remote-design.md`（StickS3 版；Cardputer 版有键盘，交互另议）。
-协议层与 BLE client 复用 `../lib/w96p`。
+Cardputer-Adv 和 StickS3 使用同一份 [W96P 协议与蓝牙客户端](../../lib/w96p)。

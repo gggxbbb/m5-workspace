@@ -9,9 +9,9 @@ if not exist .build\native\ntest_obj mkdir .build\native\ntest_obj
 set "AJSON=C:\Users\gameg\Documents\Arduino\libraries\ArduinoJson\src"
 cl /nologo /std:c++17 /EHsc /utf-8 /O2 /W3 /D_CRT_SECURE_NO_WARNINGS ^
   /I "%AJSON%" ^
-  /I lib\LiangziUi\src ^
+  /I ..\lib\LiangziModel\src ^
   tools\native-test\native-test.cpp ^
-  lib\LiangziUi\src\LiangziModel.cpp ^
+  ..\lib\LiangziModel\src\LiangziModel.cpp ^
   /Fo.build\native\ntest_obj\ ^
   /Fe.build\native\native-test.exe
 exit /b %errorlevel%

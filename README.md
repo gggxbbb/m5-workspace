@@ -8,6 +8,7 @@
 
 | 项目 | 功能 | 状态 |
 |---|---|---|
+| [cardputer-adv-suite](cardputer-adv-suite/README.md) | Cardputer-Adv 模块化桌面、键盘配网、手机网页配置及六项应用和工具 | 构建方法与操作说明见项目文档 |
 | [w96p-remote](w96p-remote/README.md) | 通过低功耗蓝牙（BLE）遥控 Witrn W96P/W66D 风扇，支持按键、体感手势和彩屏界面 | 协议层与 M5StickS3 固件已通过编译，待真机联调 |
 | [liangzi-meter](liangzi-meter/README.md) | 显示北京时间、DeepSeek 峰谷状态与账户余额，通过 PyQt6 配置工具下发设置 | 可用 |
 | [minecraft-motd](minecraft-motd/README.md) | StickS3 直接查询 Minecraft Java 服务器，支持彩色 MOTD、耗时详情、双向横屏和 USB 上位机配置 | 已刷写，实机查询正常 |
@@ -32,11 +33,11 @@
 在仓库根目录执行以下命令。
 
 ```bash
-# 编译风扇遥控器，依次指定项目库和工作区共享库
-arduino-cli compile --libraries ./w96p-remote/lib --libraries ./lib --fqbn m5stack:esp32:m5stack_sticks3 w96p-remote/sticks3
+# 编译风扇遥控器
+arduino-cli compile --libraries ./lib --fqbn m5stack:esp32:m5stack_sticks3 w96p-remote/sticks3
 
 # 编译 DeepSeek 峰谷状态显示器
-arduino-cli compile --fqbn m5stack:esp32:m5stack_sticks3 liangzi-meter/sticks3
+arduino-cli compile --libraries ./liangzi-meter/lib --libraries ./lib --fqbn m5stack:esp32:m5stack_sticks3 liangzi-meter/sticks3
 ```
 
 Cardputer-Adv 默认应用分区约为 1.25 MB。固件超出容量时，在编译命令中添加 `--board-options PartitionScheme=default_8MB`。M5StickS3 默认使用该分区方案。

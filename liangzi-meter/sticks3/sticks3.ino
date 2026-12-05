@@ -23,7 +23,7 @@
 #include <sys/time.h>
 #include <time.h>
 #include "alert.h"
-#include "certs.h"
+#include <DeepSeekRoot.h>
 #include "config.h"
 
 #define FW_VERSION "1.4.0"

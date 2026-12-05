@@ -24,6 +24,7 @@ public:
         std::function<void(bool connected)>           onConn;      // 连接状态变化
         std::function<void(const Snapshot&)>          onSnapshot;  // 每轮轮询后
         std::function<void(const char* name)>         onFound;     // 扫描发现候选设备
+        std::function<void(bool success)>             onWrite;
     };
 
     // 扫描到的候选设备

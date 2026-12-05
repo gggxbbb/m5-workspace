@@ -38,10 +38,10 @@ if not exist .build\native\m5gfx_obj\lgfx_font_japan.obj (
 
 cl %CFLAGS_COMMON% ^
   /I "%AJSON%" ^
-  /I lib\MinecraftMotd\src ^
+  /I ..\lib\MinecraftMotd\src ^
   /I lib\MotdUi\src ^
   tools\ui-sim\ui-sim.cpp ^
-  lib\MinecraftMotd\src\MinecraftMotd.cpp ^
+  ..\lib\MinecraftMotd\src\MinecraftMotd.cpp ^
   lib\MotdUi\src\MotdUi.cpp ^
   .build\native\m5gfx_obj\*.obj ^
   /Fo.build\native\uisim_obj\ ^

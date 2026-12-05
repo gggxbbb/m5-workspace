@@ -8,7 +8,7 @@
 
 ## 1. 现状诊断与升级约束
 
-对照当前实现（[sticks3.ino](file:///c:/Users/gameg/Desktop/M5Stack/minecraft-motd/sticks3/sticks3.ino) 与 [MinecraftMotd.cpp](file:///c:/Users/gameg/Desktop/M5Stack/minecraft-motd/lib/MinecraftMotd/src/MinecraftMotd.cpp)），当前固件虽然协议与稳定性扎实，但界面表现力远未发挥 StickS3 硬件潜力：
+对照当前实现（[sticks3.ino](file:///c:/Users/gameg/Desktop/M5Stack/minecraft-motd/sticks3/sticks3.ino) 与 [MinecraftMotd.cpp](../../lib/MinecraftMotd/src/MinecraftMotd.cpp)），当前固件虽然协议与稳定性扎实，但界面表现力远未发挥 StickS3 硬件潜力：
 
 1. **视觉扁平且有锯齿**：通篇使用 `efontCN_10/12/14`（1-bit 点阵字）+ `Font0` + 单条 `drawFastHLine` 分割线，缺乏卡片层次、抗锯齿圆角与数字主导字重；当前已占用 `240×135` 离屏画布，却在 `loop()` 里以硬编码 `100 ms`（10 FPS）刷屏，动效生硬。
 2. **协议返回的高价值信息被大量丢弃**：Minecraft Server List Ping 的 `rawJson` 已经返回了三类极佳的 UI 素材，但当前解析器与界面均未使用：

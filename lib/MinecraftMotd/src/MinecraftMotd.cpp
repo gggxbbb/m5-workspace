@@ -312,10 +312,7 @@ void parsePlayerSample(JsonVariantConst sampleVar, std::vector<std::string>& out
   }
 }
 
-bool statusJson(Result& result) {
-  JsonDocument json;
-  const auto error = deserializeJson(json, result.rawJson, DeserializationOption::NestingLimit(40));
-  if (error) { result.error = std::string("JSON: ") + error.c_str(); return false; }
+bool statusFields(JsonDocument& json, Result& result) {
   if (!json.is<JsonObject>() || !json["version"]["name"].is<const char*>() ||
       !json["version"]["protocol"].is<int32_t>() || json["description"].isNull()) {
     result.error = "Invalid server status fields";
@@ -342,6 +339,42 @@ bool statusJson(Result& result) {
   return true;
 }
 
+bool statusJson(Result& result) {
+  JsonDocument json;
+  auto error=deserializeJson(json,result.rawJson,DeserializationOption::NestingLimit(40));
+  if(error){result.error=std::string("JSON: ")+error.c_str();return false;}
+  return statusFields(json,result);
+}
+
+class PacketReader {
+ public:
+  using Sink=std::function<bool(const uint8_t*,size_t)>;
+  PacketReader(Exchange& io, size_t count,const Sink& sink) : io_(io), remaining_(count),sink_(sink) {}
+  int read() {
+    if (position_==length_) {
+      if (!remaining_) return -1;
+      length_=std::min(remaining_,sizeof(buffer_));
+      if (!io_.read(buffer_,length_) || (sink_ && !sink_(buffer_,length_))) {
+        failed_=true;length_=position_=remaining_=0;return -1;
+      }
+      remaining_-=length_;position_=0;
+    }
+    return buffer_[position_++];
+  }
+  size_t readBytes(char* dst,size_t size) {
+    size_t written=0;
+    while(written<size){int value=read();if(value<0)break;dst[written++]=static_cast<char>(value);}
+    return written;
+  }
+  bool finish(){while(read()>=0){} return !failed_;}
+ private:
+  Exchange& io_;
+  size_t remaining_,position_=0,length_=0;
+  const Sink& sink_;
+  uint8_t buffer_[256];
+  bool failed_=false;
+};
+
 }
 
 bool parseStatusJson(const std::string& rawJson, Result& result) {
@@ -367,7 +400,8 @@ const char* stageName(Stage stage) {
 }
 
 Result query(Transport& io, const char* serverHost, const char* connectHost,
-             uint16_t port, int32_t protocol, uint32_t timeoutMs) {
+             uint16_t port, int32_t protocol, uint32_t timeoutMs, bool retainRaw,
+             const std::function<bool(const uint8_t*,size_t)>& copyJson) {
   Result result;
   struct Close { Transport& io; ~Close() { io.close(); } } close{io};
   if (!serverHost || !connectHost || !*serverHost || !*connectHost ||
@@ -405,12 +439,24 @@ Result query(Transport& io, const char* serverHost, const char* connectHost,
       stringLength > kMaxPacket || idSize + stringSize + stringLength != packetLength) {
     result.error = "Invalid status packet or timeout"; return result;
   }
-  result.rawJson.resize(stringLength);
-  if (!exchange.read(reinterpret_cast<uint8_t*>(&result.rawJson[0]), stringLength)) {
-    result.error = "Status response interrupted or timed out"; return result;
+  if (retainRaw) {
+    result.rawJson.resize(stringLength);
+    if (!exchange.read(reinterpret_cast<uint8_t*>(&result.rawJson[0]),stringLength)) {
+      result.error="Status response interrupted or timed out";return result;
+    }
+    result.statusMs=io.nowMs()-start;
+    if (!statusJson(result)) return result;
+  } else {
+    PacketReader reader(exchange,stringLength,copyJson);
+    JsonDocument filter,json;
+    for (auto field:{"version","description","favicon"}) filter[field]=true;
+    filter["players"]["online"]=true;filter["players"]["max"]=true;filter["players"]["sample"][0]["name"]=true;
+    auto error=deserializeJson(json,reader,DeserializationOption::Filter(filter),DeserializationOption::NestingLimit(40));
+    if(error){result.error=std::string("JSON: ")+error.c_str();return result;}
+    if(!reader.finish()){result.error="Status response interrupted";return result;}
+    result.statusMs=io.nowMs()-start;
+    if(!statusFields(json,result))return result;
   }
-  result.statusMs = io.nowMs() - start;
-  if (!statusJson(result)) return result;
   result.statusReceived = true;
 
   result.stage = Stage::Pong;

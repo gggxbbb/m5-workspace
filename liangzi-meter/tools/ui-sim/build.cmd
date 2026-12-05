@@ -39,8 +39,9 @@ if not exist .build\native\m5gfx_obj\lgfx_font_japan.obj (
 cl %CFLAGS_COMMON% ^
   /I "%AJSON%" ^
   /I lib\LiangziUi\src ^
+  /I ..\lib\LiangziModel\src ^
   tools\ui-sim\ui-sim.cpp ^
-  lib\LiangziUi\src\LiangziModel.cpp ^
+  ..\lib\LiangziModel\src\LiangziModel.cpp ^
   lib\LiangziUi\src\LiangziUi.cpp ^
   .build\native\m5gfx_obj\*.obj ^
   /Fo.build\native\uisim_obj\ ^

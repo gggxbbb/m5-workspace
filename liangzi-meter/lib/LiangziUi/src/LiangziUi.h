@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 #include "LiangziAnim.h"
-#include "LiangziModel.h"
+#include <LiangziModel.h>
 
 namespace liangzi {
 
