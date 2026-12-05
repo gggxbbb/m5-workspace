@@ -27,7 +27,17 @@
 从工作区根目录执行。开发板选用 `m5stack:esp32:m5stack_cardputer`，USB 使用 TinyUSB 和 CDC。依赖包括 M5Cardputer、M5Unified、M5GFX、ArduinoJson 和 NimBLE-Arduino。
 
 ```powershell
-arduino-cli compile --libraries ./cardputer-adv-suite/lib --libraries ./lib --fqbn m5stack:esp32:m5stack_cardputer --board-options PartitionScheme=default_8MB,USBMode=default,CDCOnBoot=cdc --build-path ./cardputer-adv-suite/.build/firmware ./cardputer-adv-suite/cardputer
+arduino-cli compile --libraries ./cardputer-adv-suite/lib --libraries ./lib --fqbn m5stack:esp32:m5stack_cardputer --board-options FlashSize=8M,PartitionScheme=default_8MB,USBMode=default,CDCOnBoot=cdc --build-path ./cardputer-adv-suite/.build/firmware ./cardputer-adv-suite/cardputer
 ```
 
 桌面规则和配置校验的本机测试位于 [tools/native-test](tools/native-test)。功能范围与验收条件见[固件设计](docs/firmware-design.md)。
+
+## 实机验证
+
+2026 年 12 月 5 日在一台 Cardputer-Adv 上完成刷写和写入校验。设备从实体键盘扫描并连接 Wi-Fi，重启后自动连接原网络并读取保存的配置版本。
+
+- 在局域网配对后，用 390 像素宽的浏览器页面添加时钟卡片，将其设为右半屏，保存后重新打开网页，位置和尺寸与保存值一致。设备拒绝了重叠的布局、过期的配置版本，以及局域网 HTTP 会话提交的凭据修改。
+- 设备直接查询 Minecraft Java 服务器。内置网页返回了 15,999 字节的原始状态响应，包含实时人数和服务器图标。
+- ESP-NOW 诊断在 Wi-Fi 联网和网页管理同时运行时发送了 12 次广播。对端接收、真实风扇控制、DeepSeek 账户余额和 Windows 实际关机需要对应设备或账户验证。
+
+直连热点的手机配网流程尚待实测。
