@@ -53,6 +53,42 @@ class InertialNavigationTest(unittest.TestCase):
         self.frames["fresh"][self.frames["us"] == 410000] |= 0x80
         self.assertAlmostEqual(navigate(self.frames, 750000).t[-1], .405)
 
+    def test_throw_axes_with_different_grips(self):
+        aligned = navigate(self.frames, 750000)
+        # 等价的两种握姿。一种的设备 X 轴竖直，两种的水平指向也不同。
+        for mount in (Rotation.from_euler("zyx", [65, 90, 0], degrees=True),
+                      Rotation.from_euler("xyz", [-31, 42, 123], degrees=True)):
+            tilted = self.frames.copy()
+            for offset in (0, 3):
+                cols = slice(offset, offset + 3)
+                tilted["raw"][:, cols] = np.rint(mount.inv().apply(self.frames["raw"][:, cols])).astype("<i2")
+            nav = navigate(tilted, 750000)
+            self.assertTrue(nav.has_heading)
+            np.testing.assert_allclose(nav.position, aligned.position, atol=.002)
+            np.testing.assert_allclose(nav.velocity, aligned.velocity, atol=.005)
+            np.testing.assert_allclose(nav.acceleration[-1], [4.5, 0, 0], atol=.02)
+            np.testing.assert_allclose(nav.angular_rate[-1], [0, np.rad2deg(.75), 0], atol=.12)
+            # 导出的四元数也把设备读数转到同一个投掷坐标系。
+            pose = Rotation.from_quat(nav.quaternion[-1])
+            projected = pose.apply(tilted["raw"][tilted["us"] == 750000, 3:][0] * SCALE[3:])
+            np.testing.assert_allclose(projected, nav.angular_rate[-1], atol=.001)
+
+    def test_heading_unobservable_on_vertical_release_or_clipping(self):
+        vertical = self.frames.copy()
+        vertical["raw"][:] = 0
+        t = np.maximum(vertical["us"] * 1e-6, 0)
+        vertical["raw"][:, 2] = np.rint((1 + t) / SCALE[2])
+        nav = navigate(vertical, 750000)
+        self.assertFalse(nav.has_heading)
+        np.testing.assert_allclose(nav.velocity[-1, 2], .5 * 9.80665 * .75**2, atol=.002)
+        np.testing.assert_allclose(nav.horizontal_speed, 0, atol=1e-10)
+        self.assertTrue(np.isnan(nav.quaternion).all())
+        self.frames["raw"][self.frames["us"] == 410000, 0] = -32768
+        clipped = navigate(self.frames, 750000)
+        self.assertFalse(clipped.has_heading)
+        self.assertTrue(np.isnan(clipped.acceleration[:, :2]).all())
+        self.assertGreater(clipped.horizontal_speed[-1], .4)
+
 
 if __name__ == "__main__":
     unittest.main()

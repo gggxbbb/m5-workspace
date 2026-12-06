@@ -15,15 +15,53 @@ import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
-from motion import LIMIT, SCALE, diagnose, first_limit_us, navigate, signals
+from motion import LIMIT, diagnose, first_limit_us, navigate, signals
 from transport import META, Record, monitor
 
 
 STORE = Path(os.environ["LOCALAPPDATA"]) / "ThrowTrainer" / "records"
 COLORS = ("#087d76", "#bc641c", "#596ac9")
+WORLD_AXES = ("前向", "左向", "向上")
 matplotlib.rcParams.update({"font.sans-serif": ["Microsoft YaHei", "DejaVu Sans"],
                             "axes.unicode_minus": False, "font.size": 9,
                             "axes.edgecolor": "#b9c9ca", "axes.labelcolor": "#344c50"})
+
+
+def plot_components(ax, nav, vectors, horizontal):
+    if not len(nav.t):
+        return
+    if nav.has_heading:
+        for values, label, color in zip(vectors.T, WORLD_AXES, COLORS):
+            ax.plot(nav.t, values, color=color, label=label, lw=1.3)
+    else:
+        ax.plot(nav.t, horizontal, color=COLORS[0], label="水平大小", lw=1.3)
+        ax.plot(nav.t, vectors[:, 2], color=COLORS[2], label="向上", lw=1.3)
+    ax.legend(loc="best", ncols=3, fontsize=8)
+
+
+def write_csv(dest, frames, meta, nav):
+    _, values = signals(frames)
+    readings = {int(frame["us"]): row for frame, row in zip(frames, values)}
+    states = {}
+    for i, time in enumerate(nav.t):
+        states[round(time * 1e6)] = [*nav.position[i], *nav.velocity[i], *nav.quaternion[i],
+                                     int(nav.has_heading), *nav.acceleration[i], *nav.angular_rate[i],
+                                     nav.horizontal_position[i], nav.horizontal_speed[i],
+                                     nav.horizontal_acceleration[i], nav.horizontal_angular_rate[i]]
+    state_names = ("x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,qx,qy,qz,qw,heading_valid,"
+                   "a_forward_mps2,a_left_mps2,a_up_mps2,omega_forward_dps,omega_left_dps,omega_up_dps,"
+                   "horizontal_displacement_m,horizontal_speed_mps,horizontal_accel_mps2,horizontal_omega_dps").split(",")
+    events = {0: "press"}
+    for stamp, label in ((meta.ready_us, "ready"), (meta.release_us, "release"),
+                         (first_limit_us(frames, meta.limit_us), "limit")):
+        if stamp >= 0:
+            events[stamp] = (events.get(stamp, "") + " " + label).strip()
+    with open(dest, "w", encoding="utf-8-sig", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow(["time_us", "event", "ax_g", "ay_g", "az_g", "gx_dps", "gy_dps", "gz_dps", *state_names])
+        for us in sorted(readings.keys() | states.keys() | events.keys()):
+            row = [*readings.get(us, [np.nan] * 6), *states.get(us, [np.nan] * len(state_names))]
+            writer.writerow([us, events.get(us, ""), *[value if np.isfinite(value) else "" for value in row]])
 
 
 class Window:
@@ -71,11 +109,12 @@ class Window:
         self.notebook = ttk.Notebook(body)
         self.notebook.pack(fill="both", expand=True)
         self.navfig, self.navcanvas = self.chart("惯导轨迹")
-        self.rawfig, self.rawcanvas = self.chart("六轴原始读数")
-        self.navfig.add_subplot(121, projection="3d").set(xlabel="X (m)", ylabel="Y (m)", zlabel="Z (m)")
+        self.spacefig, self.spacecanvas = self.chart("空间加速度与转速")
+        self.rawfig, self.rawcanvas = self.chart("传感器原始读数")
+        self.navfig.add_subplot(121, projection="3d").set(xlabel="前向 (m)", ylabel="左向 (m)", zlabel="向上 (m)")
         self.navfig.add_subplot(122).set(xlabel="按下 A 后的时间 (s)", ylabel="速度 (m/s)")
-        self.summary = tk.StringVar(value="起手位置为原点，Z 轴向上。")
-        ttk.Label(body, textvariable=self.summary, padding=(0, 7)).pack(anchor="w")
+        self.summary = tk.StringVar(value="按下 A 的位置为原点，松键瞬间的水平速度方向为前方。")
+        ttk.Label(body, textvariable=self.summary, wraplength=790, padding=(0, 7)).pack(anchor="w")
         self.refresh_list()
         if self.files:
             self.show(0)
@@ -142,10 +181,12 @@ class Window:
             elif kind == "live":
                 active, frames = data
                 if len(frames):
-                    raw = frames[-1]["raw"] * SCALE
-                    a = "  ".join(f"{v:+.2f}" for v in raw[:3])
-                    w = "  ".join(f"{v:+.1f}" for v in raw[3:])
-                    self.live.set(f"{'正在记录' if active else '实时读数'}     加速度 XYZ  {a} g      转速 XYZ  {w} °/s")
+                    _, values = signals(frames)
+                    a = values[np.isfinite(values[:, 0]), :3]
+                    w = values[np.isfinite(values[:, 3]), 3:]
+                    if len(a) and len(w):
+                        self.live.set(f"{'正在记录' if active else '实时读数'}     合加速度（含重力） "
+                                      f"{np.linalg.norm(a[-1]):.2f} g      合转速  {np.linalg.norm(w[-1]):.1f} °/s")
         if not self.closing:
             self.root.after(90, self.poll)
 
@@ -182,13 +223,25 @@ class Window:
             ax.grid(alpha=.16)
         axes[-1].set_xlabel("相对按下 A 的时间 (s)")
         self.rawcanvas.draw_idle()
+        self.spacefig.clear()
+        linear, angular = self.spacefig.subplots(2, 1, sharex=True)
+        for ax, vectors, horizontal, unit in (
+                (linear, nav.acceleration, nav.horizontal_acceleration, "线加速度 (m/s²)"),
+                (angular, nav.angular_rate, nav.horizontal_angular_rate, "角速度 (°/s)")):
+            plot_components(ax, nav, vectors, horizontal)
+            ax.set_ylabel(unit)
+            ax.grid(alpha=.16)
+        angular.set_xlabel("相对按下 A 的时间 (s)")
+        self.spacecanvas.draw_idle()
         self.navfig.clear()
-        orbit = self.navfig.add_subplot(121, projection="3d")
         speed = self.navfig.add_subplot(122)
-        orbit.set(xlabel="X (m)", ylabel="Y (m)", zlabel="Z (m)")
         speed.set(xlabel="相对按下 A 的时间 (s)", ylabel="速度 (m/s)")
+        speed.grid(alpha=.2)
+        plot_components(speed, nav, nav.velocity, nav.horizontal_speed)
         summary = nav.note
-        if len(nav.t):
+        if nav.has_heading:
+            orbit = self.navfig.add_subplot(121, projection="3d")
+            orbit.set(xlabel="前向 (m)", ylabel="左向 (m)", zlabel="向上 (m)")
             p = nav.position
             orbit.plot(*p.T, color=COLORS[0], lw=2)
             orbit.scatter(*p[0], color="#243b40", label="按下")
@@ -199,15 +252,19 @@ class Window:
                 setter(c-half, c+half)
             orbit.set_box_aspect((1, 1, 1))
             orbit.legend(loc="upper left", fontsize=8)
-            magnitude = np.linalg.norm(nav.velocity, axis=1)
-            speed.plot(nav.t, magnitude, color=COLORS[0], lw=1.8)
-            speed.grid(alpha=.2)
-            summary += f"   ·   有效段位移 {np.linalg.norm(p[-1]):.2f} m   ·   峰值速度 {magnitude.max():.2f} m/s"
+        else:
+            displacement = self.navfig.add_subplot(121)
+            displacement.set(xlabel="相对按下 A 的时间 (s)", ylabel="相对起点位移 (m)")
+            displacement.grid(alpha=.2)
+            plot_components(displacement, nav, nav.position, nav.horizontal_position)
+        if len(nav.t):
+            distance = np.hypot(nav.horizontal_position[-1], nav.position[-1, 2])
+            peak = np.hypot(nav.horizontal_speed, nav.velocity[:, 2]).max()
+            summary += f"   ·   有效段位移 {distance:.2f} m   ·   峰值速度 {peak:.2f} m/s"
         if np.isfinite(meta.distance):
             summary += f"   ·   松键投距 {meta.distance:.1f} m"
         self.summary.set(summary)
         self.navcanvas.draw_idle()
-        self.notebook.select(1 if limit_us >= 0 else 0)
 
     def export_csv(self):
         frames, meta, nav = self.selection
@@ -215,22 +272,8 @@ class Window:
                                             initialfile=f"throw-{meta.id:08x}.csv")
         if not dest:
             return
-        t, values = signals(frames)
-        states = {round(time * 1e6): [*p, *v, *q] for time, p, v, q in zip(nav.t, nav.position, nav.velocity, nav.quaternion)}
-        readings = {int(f["us"]): list(row) for f, row in zip(frames, values)}
         try:
-            with open(dest, "w", encoding="utf-8-sig", newline="") as out:
-                writer = csv.writer(out)
-                writer.writerow("time_us,event,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,qx,qy,qz,qw".split(","))
-                events = {0: "press"}
-                for stamp, label in ((meta.ready_us, "ready"), (meta.release_us, "release"),
-                                     (first_limit_us(frames, meta.limit_us), "limit")):
-                    if stamp >= 0:
-                        events[stamp] = (events.get(stamp, "") + " " + label).strip()
-                for us in sorted(readings.keys() | states.keys() | events.keys()):
-                    row = readings.get(us, [np.nan] * 6)
-                    writer.writerow([us, events.get(us, ""), *[v if np.isfinite(v) else "" for v in row],
-                                     *states.get(us, [""] * 10)])
+            write_csv(dest, frames, meta, nav)
         except OSError as exc:
             messagebox.showerror("导出失败", str(exc))
 

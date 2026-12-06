@@ -11,6 +11,7 @@ AXES = ("加速度 X", "加速度 Y", "加速度 Z", "转速 X", "转速 Y", "�
 # 两个真实端点之间最多允许 25 ms，较长的短缺口会在结果中注明。
 MAX_GAP = 0.025
 NOMINAL_STEP = 0.005
+MIN_HEADING_SPEED = 0.20
 
 
 @dataclass
@@ -19,6 +20,13 @@ class Navigation:
     position: np.ndarray
     velocity: np.ndarray
     quaternion: np.ndarray
+    acceleration: np.ndarray
+    angular_rate: np.ndarray
+    horizontal_position: np.ndarray
+    horizontal_speed: np.ndarray
+    horizontal_acceleration: np.ndarray
+    horizontal_angular_rate: np.ndarray
+    has_heading: bool
     note: str
 
 
@@ -56,7 +64,7 @@ def diagnose(frames, release_us, limit_us):
         below = np.flatnonzero(np.abs(tail) < LIMIT[axis])
         run = int(below[0]) if len(below) else len(tail)
         unit = "g" if axis < 3 else "°/s"
-        details.append(f"{AXES[axis]} {values[index, axis]:+.2f} {unit}，连续 {run} 个读数触线")
+        details.append(f"传感器{AXES[axis]} {values[index, axis]:+.2f} {unit}，连续 {run} 个读数触线")
     return f"{phase} · " + "；".join(details)
 
 
@@ -86,7 +94,9 @@ def reference(t, values, start, end):
 def navigate(frames, release_us, truncated=False, ready_us=-1):
     t, values = signals(frames)
     def empty(note):
-        return Navigation(np.empty(0), np.empty((0, 3)), np.empty((0, 3)), np.empty((0, 4)), note)
+        scalar, vector = np.empty(0), np.empty((0, 3))
+        return Navigation(scalar, vector, vector, np.empty((0, 4)), vector, vector,
+                          scalar, scalar, scalar, scalar, False, note)
 
     if not len(t) or release_us <= 0:
         return empty("缺少完整的按键区间")
@@ -179,4 +189,23 @@ def navigate(frames, release_us, truncated=False, ready_us=-1):
     p[1:] = np.cumsum((v[:-1] + v[1:]) * (.5 * np.diff(grid)[:, None]), axis=0)
     if grid[anchor] > 2:
         note += f" · 首个静止参考在 {grid[anchor]:.1f} s，起手段可能漂移"
-    return Navigation(grid, p, v, q, note)
+    attitudes = Rotation.from_quat(q)
+    linear = (attitudes.apply(interpolated[:len(grid), :3]) - gravity) * 9.80665
+    rate = attitudes.apply(interpolated[:len(grid), 3:] - bias)
+    vectors = (p, v, linear, rate)
+    horizontal = [np.linalg.norm(vec[:, :2], axis=1) for vec in vectors]
+    release_valid = grid[-1] == release
+    has_heading = release_valid and horizontal[1][-1] >= MIN_HEADING_SPEED
+    if has_heading:
+        # X 沿松键瞬间的水平速度，Y 指向投掷者左方，Z 始终向上。
+        forward_x, forward_y = v[-1, :2] / horizontal[1][-1]
+        to_throw = Rotation.from_matrix([[forward_x, forward_y, 0],
+                                         [-forward_y, forward_x, 0], [0, 0, 1]])
+        p, v, linear, rate = [to_throw.apply(vec) for vec in vectors]
+        q = (to_throw * attitudes).as_quat()
+    else:
+        for vec in vectors:
+            vec[:, :2] = np.nan
+        q[:] = np.nan
+        note += " · 松键前数据不完整，前方未知" if not release_valid else " · 松键水平速度过低，前方未知"
+    return Navigation(grid, p, v, q, linear, rate, *horizontal, has_heading, note)
