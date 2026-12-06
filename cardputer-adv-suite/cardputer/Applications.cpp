@@ -10,18 +10,7 @@ static String age(uint32_t stamp) {
   return sec<60?String(sec)+" 秒前":String(sec/60)+" 分钟前";
 }
 static void plot(int x,int y,int w,int h,const std::vector<double>& points) {
-  if(points.size()<2 || w<12 || h<6)return;
-  double low=HUGE_VAL,high=-HUGE_VAL;
-  for(auto n:points)if(n>=0){low=std::min(low,n);high=std::max(high,n);}
-  if(low==HUGE_VAL)return;
-  double span=high>low?high-low:1;
-  int px=0,py=0;bool connected=false;
-  for(size_t i=0;i<points.size();++i){
-    if(points[i]<0){connected=false;continue;}
-    int nx=x+i*(w-1)/(points.size()-1),ny=y+h-1-int((points[i]-low)*(h-1)/span);
-    if(connected)M5Cardputer.Display.drawLine(px,py,nx,ny,Panel::accent);
-    px=nx;py=ny;connected=true;
-  }
+  view::plot(M5Cardputer.Display,x,y,w,h,points,Panel::accent);
 }
 static JsonObjectConst serverConfig(const DeviceState& state,const String& id) {
   for(JsonObjectConst s:state.config["servers"].as<JsonArrayConst>())if(s["id"]==id)return s;
@@ -77,23 +66,8 @@ void App::drawCard(JsonObjectConst card,size_t i) {
   if(chart)stamp+=String(sampleTime);
   if(cardStamp[i]==stamp)return;
   cardStamp[i]=stamp;
-  auto& d=M5Cardputer.Display;
-  d.fillRoundRect(r.x,r.y,r.w,r.h,4,Panel::pane);
-  if(active)d.drawRoundRect(r.x,r.y,r.w,r.h,4,Panel::accent);
-  int x=r.x+5,y=r.y+4,width=r.w-10;
-  int badgeWidth=flag.length()?d.textWidth(flag)+7:0;
-  ui.line(x,y,width-badgeWidth,title,Panel::muted);
-  if(flag.length())ui.line(x+width-badgeWidth,y,badgeWidth,flag,0xfcc0);
-  bool oneRow=r.w>200 && r.h<=50;
-  int valueWidth=oneRow?width/2:width;
-  int measured=d.textWidth(main);
-  if(measured>valueWidth)d.setTextSize(float(valueWidth-1)/measured,1);
-  ui.line(x,y+18,valueWidth,main);
-  d.setTextSize(1);
-  if(oneRow)ui.line(x+width/2,y+18,width/2,extra,Panel::accent);
-  if(r.h>60){ui.line(x,y+35,width,extra,Panel::accent);ui.line(x,y+52,width,updated,Panel::muted);}
-  else if(flag=="旧")ui.line(x,y+31,width,updated,Panel::muted);
-  if(chart)plot(x,y+70,width,19,trend);
+  view::card(M5Cardputer.Display,r,{view::appIcon(card["type"]),title.c_str(),main.c_str(),
+             extra.c_str(),updated.c_str(),flag.c_str()},active,trend);
 }
 void App::openApp(String type,String binding) {
   desktop=false;
@@ -178,14 +152,23 @@ void App::balanceDetail(int section,bool clock) {
     }
     auto& b=feeds.balance();time_t now=time(nullptr);liangzi::BeijingDateTime dt{};
     bool synced=now>1700000000;liangzi::epochToBeijingDateTime(now,dt);char stamp[40];
-    snprintf(stamp,sizeof(stamp),"%04d-%02d-%02d  %02d:%02d:%02d",dt.year,dt.month,dt.day,dt.hour,dt.minute,dt.second);
     if(section==0){
-      textRow(ui,0,synced?stamp:"等待校时");
-      int64_t left=synced?liangzi::secondsToNextSwitch(feeds.schedule,now):-1;
-      if(synced)textRow(ui,1,String(liangzi::isPeakAtEpoch(feeds.schedule,now)?"高峰":"低谷")+"   "+String((long)(left/60))+" 分钟后切换");
-      textRow(ui,3,b.ok?String(b.totalBalance,2)+" "+b.currency.c_str():(state.apiKey.isEmpty()?"请设置 API 密钥":"等待余额"),
-              b.ok&&b.totalBalance<state.config["settings"]["balanceWarn"].as<double>()?0xfaa0:Panel::accent);
-      textRow(ui,4,feeds.balanceError.length()?feeds.balanceError:age(feeds.balanceUpdated));
+      auto& d=M5Cardputer.Display;
+      bool landscape=d.width()>d.height();
+      int w=landscape?d.width()/2-4:d.width()-4;
+      char date[22];
+      snprintf(date,sizeof(date),"%04d-%02d-%02d",dt.year,dt.month,dt.day);
+      snprintf(stamp,sizeof(stamp),"%02d:%02d:%02d",dt.hour,dt.minute,dt.second);
+      String money=b.ok?String(b.totalBalance,2):(state.apiKey.isEmpty()?"设置密钥":"等待余额");
+      view::reading(d,view::Icon::Clock,2,18,w,synced?date:"北京时间",synced?stamp:"等待校时");
+      view::reading(d,view::Icon::Balance,landscape?w+6:2,landscape?18:71,w,b.ok?b.currency.c_str():"DeepSeek",
+                    money.c_str(),b.ok && b.totalBalance<state.config["settings"]["balanceWarn"].as<double>());
+      int y=landscape?74:134;
+      if(synced){
+        auto minutes=liangzi::secondsToNextSwitch(feeds.schedule,now)/60;
+        ui.line(6,y,d.width()-12,String(liangzi::isPeakAtEpoch(feeds.schedule,now)?"高峰":"低谷")+" · "+String(long(minutes))+" 分钟后切换",Panel::accent);
+      }
+      ui.line(6,y+20,d.width()-12,feeds.balanceError.length()?feeds.balanceError:age(feeds.balanceUpdated),Panel::muted);
     } else if(section==1){
       textRow(ui,0,b.hasSplit?"赠金 "+String(b.grantedBalance,2)+"   充值 "+String(b.toppedUpBalance,2):"等待资金明细");
       std::vector<double> values;for(size_t i=0;i<feeds.history.size();++i)values.push_back(feeds.history.at(i).total);

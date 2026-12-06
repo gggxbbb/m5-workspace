@@ -4,8 +4,32 @@ static const char webPage[] PROGMEM=R"WEB(<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cardputer-Adv 设置</title>
 <style>
-:root{color-scheme:dark;--ink:#edf0e5;--muted:#b4bdaf;--line:#424b41;--accent:#d3ed9e;font:16px/1.45 system-ui,sans-serif;background:#161b17;color:var(--ink)}
-*{box-sizing:border-box}body{max-width:66rem;margin:auto;padding:1rem clamp(1rem,4vw,3rem) 4rem}header{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid var(--line);padding:.6rem 0}h1{font-size:1.5rem;letter-spacing:-.04em;margin:.15rem 0}h2{font-size:1.12rem;margin:1.2rem 0 .6rem}nav{display:flex;gap:.35rem;overflow:auto;padding:.9rem 0}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:#242b25;border-radius:5px;min-height:2.65rem;padding:.4rem .65rem}button{cursor:pointer}button[aria-current=true],button.primary{background:var(--accent);color:#1b2417}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}input:user-invalid{border-color:#f3a093}input[type=checkbox]{width:1.25rem;min-height:auto}label{display:grid;gap:.35rem;margin:.7rem 0;color:var(--muted)}input,select{min-width:0;width:100%}nav button{white-space:nowrap}main{max-width:44rem}fieldset{border:1px solid var(--line);border-radius:6px;margin:1rem 0;padding:.75rem 1rem}legend{padding:0 .3rem}#status{color:var(--accent);min-height:1.5em;margin:.45rem 0}.buttons{display:flex;flex-wrap:wrap;gap:.45rem;margin:.65rem 0}.grid{display:grid;grid-template:repeat(2,1fr)/repeat(2,1fr);background:#0c130f;padding:4px;gap:4px;width:min(100%,32rem);aspect-ratio:236/100}.grid button{overflow:hidden;text-align:left;touch-action:manipulation}.grid .active{border:2px solid var(--accent)}[hidden]{display:none!important}
+:root{color-scheme:dark;--ink:#e6e6e0;--muted:#c0c1b9;--line:#61635c;--accent:#99ff00;--case:#212220;--key:#333431;font:16px/1.5 system-ui,sans-serif;background:#191a18;color:var(--ink)}
+*{box-sizing:border-box}body{max-width:68rem;margin:auto;padding:clamp(.75rem,3vw,2rem) clamp(.75rem,3vw,2rem) 4rem}
+header{display:flex;align-items:baseline;flex-wrap:wrap;gap:.35rem 1rem;background:var(--accent);color:#171916;padding:.65rem 1.1rem;border-radius:.5rem}
+h1{font:700 clamp(1.35rem,4vw,2rem)/1.35 Consolas,"Courier New",monospace;letter-spacing:-.045em;margin:0}
+header span{font-weight:650}h2{font-size:1.4rem;margin:0 0 1rem}
+#pair,main:not(:empty){background:var(--case);border:1px solid #43453f;border-radius:.65rem;padding:clamp(.85rem,3vw,1.65rem)}
+#pair{width:min(100%,24rem);margin:2rem auto}#pair label{color:var(--ink);font-weight:650;margin-top:0}
+#pair input{font:1.55rem ui-monospace,monospace;letter-spacing:.32em}#pair button{width:100%}
+nav,.buttons{display:flex;flex-wrap:wrap;gap:.45rem}nav:not(:empty){margin:0 0 1rem}main{min-width:0}
+button,input,select{font:inherit;color:var(--ink);border:1px solid var(--line);background:var(--key);border-radius:.4rem;min-height:2.75rem;padding:.42rem .72rem}
+button{cursor:pointer;box-shadow:inset 0 -2px 0 #20221f}button:hover{border-color:var(--muted)}button:active{box-shadow:none}
+button[aria-current=true],button.primary{background:var(--accent);color:#171916;font-weight:700;border-color:transparent}
+:is(button,input,select,a):focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+input:user-invalid{border-color:#ffa959}input[type=checkbox]{width:1.35rem;min-height:auto;accent-color:var(--accent)}
+label{display:grid;gap:.35rem;margin:.85rem 0;color:var(--muted)}input,select{min-width:0;width:100%;background:#252623}
+nav button{white-space:nowrap}fieldset{min-width:0;border:1px solid var(--line);border-radius:.45rem;margin:1rem 0;padding:.75rem 1rem}legend{padding:0 .4rem}
+#status{color:#ffc38e;margin:.75rem 0;overflow-wrap:anywhere}#status:empty{height:0}.buttons{margin:.75rem 0}
+.grid{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));background:#171816;border:2px solid #494b46;border-radius:.6rem;padding:5px;gap:5px;width:min(100%,32rem);aspect-ratio:236/100}
+.grid button{display:flex;align-items:center;gap:.4rem;overflow:hidden;font-weight:650;text-align:left;min-height:0;padding:.35rem}
+.grid button::before{content:"";flex:0 0 auto;width:1.35rem;height:1.35rem;border-radius:20%;image-rendering:pixelated;background-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAAAYCAIAAACax+NaAAACE0lEQVR4Ae3XvW3DMBAFYI2gMmsI8DRZJWtkivQp3SYjpDCQliOkTAQQIBjd8fHx+GcBJl5hU9RB0gdS1LJdNp/324sh4fSQ65czRNb5/vwxRNZ5vX0YIuv8vj0bIus4UwunL2YqyWajkmw2Kslmo5JsNirJ5qrbA+yEYIzH+rRmx9Rr+dRr+QCG/XZ8GLN6LR/XqC1ZqjhmsEOdiWCHK5kLFi7D0W0hqbJsJFWWrSuYehk2sNRNTQADjxiwYa3wW/YDMPJKQs4CVnpfSbDSQjEb1jqAAbOJYCohBsM9fcEMWrEZ1pJgKTMJxiyAJJhqht9tPcBaLokGKgCGe9TO3mCqDZh5zDKYig0MK/6bYTybPMtgo/YPAJML4CwwXlEHkxiYKu7pB8YHgJWW6gpWWicDhmFSI0mwOMPASuusiXcYJpkMdkDKjuEnUyswckksfTort0ssjeu3JKok+CgJpmYKWGoTj7/D1kYzDNtMAOPN5LDmS2IWDLON3yXi1hcMm6ljBrzD8AfZALDSOiPAsmapo713idmZdxowoIIPpcCACrBkvrqY8N9h48HaLImALdUZJ7vuyajj7xms+S6xDZhkk39lrsTmAlMNBiP3HV3BDG3ZLlvKLDjFP9TsRfZgMya+Tr2Wr1Nkph71deq1fB1X3fYiGTAy5wXDuVMwnxqqODVUcWqo4tRQxamhiuNMLZz+B3p83fUye1acAAAAAElFTkSuQmCC);background-size:600% 100%;background-position:var(--icon-pos) center}
+.grid button.tall{flex-direction:column;align-items:flex-start;justify-content:center;padding:.6rem}
+.grid button.tall::before{width:2rem;height:2rem}
+.grid button span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid .active{background:var(--ink);color:#191a18;border:2px solid var(--accent)}
+[hidden]{display:none!important}
+@media(min-width:48rem){body:has(#pair[hidden]){display:grid;column-gap:1.25rem;grid-template-columns:11rem minmax(0,1fr);align-items:start}header,#status{grid-column:1/-1}nav{display:grid}nav button{text-align:left}}
 </style><header><h1>Cardputer-Adv</h1><span>设备设置</span></header>
 <p id="status" role="status"></p><form id="pair"><label>机身配对码<input name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label><button class="primary">连接设备</button></form>
 <nav id="tabs" aria-label="设置栏目"></nav><main id="main"></main>
@@ -49,7 +73,7 @@ $('pair').onsubmit=run(async e=>{e.preventDefault();await req('/pair',e.target.c
 function render(){
  main.replaceChildren();const tabs=$('tabs');tabs.replaceChildren();
  for(const name of ['桌面','网络','显示与声音','Minecraft','DeepSeek','风扇','工具']){
-  const b=button(tabs,name,()=>{tab=name;render()});b.setAttribute('aria-current',String(tab===name))
+  const b=button(tabs,name,()=>{tab=name;render();tabs.querySelector('[aria-current=true]').focus()});b.setAttribute('aria-current',String(tab===name))
  }
  const title=el('h2',tab,main);title.id='section-title';
  const form=el('form',undefined,main);form.setAttribute('aria-labelledby',title.id);
@@ -136,7 +160,9 @@ function desktop(form){
  function drop(e,c){const rect=grid.getBoundingClientRect();put(c,Math.min(2-c.w,Number(e.clientX>=rect.left+rect.width/2)),Math.min(2-c.h,Number(e.clientY>=rect.top+rect.height/2)),c.w,c.h)}
  for(const c of p.cards){
   const t=model.types.find(t=>t.id===c.type),name=cfg.servers.find(s=>s.id===c.binding)?.name;
-  const b=button(grid,t.name+(name?' · '+name:''),()=>{selected=c.id;render()});
+  const b=button(grid,'',()=>{selected=c.id;render();main.querySelector('.grid .active').focus()});
+  el('span',t.name+(name?' · '+name:''),b);b.setAttribute('aria-pressed',String(selected===c.id));
+  b.style.setProperty('--icon-pos',(100*model.types.indexOf(t)/(model.types.length-1))+'%');b.classList.toggle('tall',c.h===2);
   b.style.gridArea=(c.y+1)+' / '+(c.x+1)+' / span '+c.h+' / span '+c.w;b.classList.toggle('active',selected===c.id);
   b.draggable=true;b.ondragstart=e=>e.dataTransfer.setData('text/plain',c.id);
   let start;b.onpointerdown=e=>{if(e.pointerType==='touch'){start=[e.clientX,e.clientY];b.setPointerCapture(e.pointerId)}};

@@ -32,6 +32,10 @@ class App {
   void drawDesktop();
   void drawCard(JsonObjectConst card,size_t index);
   String cardStamp[4];
+  String desktopHeader;
+  int desktopNetwork=-1, launcherIndex=0;
+  int batteryMv=0;
+  uint32_t batteryAt=0;
   void scan(bool refresh);
   void passwordFor(String name,String initial="");
   void connect(String name,String password);

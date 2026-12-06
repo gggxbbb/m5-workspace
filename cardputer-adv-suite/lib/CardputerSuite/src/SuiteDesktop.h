@@ -1,6 +1,8 @@
 #pragma once
 
 #include <ArduinoJson.h>
+#include <climits>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 #include <string>
@@ -29,6 +31,21 @@ struct Rect { int x, y, w, h; };
 inline Rect cardRect(JsonObjectConst card) {
   return {2 + 120 * card["x"].as<int>(), 17 + 52 * card["y"].as<int>(),
           120 * card["w"].as<int>() - 4, 52 * card["h"].as<int>() - 4};
+}
+
+inline int nextFocus(JsonArrayConst cards,int focus,int dx,int dy) {
+  if(focus<0 || focus>=int(cards.size()))return 0;
+  auto from=cardRect(cards[focus]);
+  int best=INT_MAX,target=focus;
+  for(size_t i=0;i<cards.size();++i){
+    auto to=cardRect(cards[i]);
+    int x=to.x+to.w/2-from.x-from.w/2, y=to.y+to.h/2-from.y-from.h/2;
+    int along=x*dx+y*dy;
+    if(along<=0)continue;
+    int score=along+3*std::abs(x*dy-y*dx);
+    if(score<best){best=score;target=int(i);}
+  }
+  return target;
 }
 
 inline JsonObject addPage(JsonArray pages, const char* id, const char* name) {

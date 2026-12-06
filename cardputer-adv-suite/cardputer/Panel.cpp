@@ -2,19 +2,19 @@
 
 void Panel::custom(String title,String hint,std::function<void(Key)> handler,Action draw,Action parent) {
   if(onLeave){auto leave=std::move(onLeave);onLeave={};leave();}
-  incremental=false;clearNext=true;
+  incremental=false;clearNext=true;live=true;
   ++generation;
   heading=title; footer=hint; handle=std::move(handler); paint=std::move(draw); back=std::move(parent);
   rows.clear(); buffer=""; submit={}; mode=Custom; dirty=true;
 }
 void Panel::menu(String title,std::vector<Choice> choices,Action parent,int index) {
-  custom(title,"方向键选择  Enter 打开  Esc 返回",{},{},std::move(parent));
+  custom(title,choices.empty()?"Esc 返回":view::menuKeys,{},{},std::move(parent));
   mode=Menu;
   rows=std::move(choices);
   selected=std::max(0,std::min(index,int(rows.size())-1));
 }
 void Panel::input(String title,String value,bool secret,std::function<void(String)> done,Action cancel) {
-  custom(title,secret ? "Enter 确认  Fn+V 显隐  Fn+Del 取消" : "Enter 确认  Fn+Del 取消",{},{},std::move(cancel));
+  custom(title,secret ? view::passwordKeys : "Enter 确认  Fn+Del 取消",{},{},std::move(cancel));
   mode=Text; buffer=std::move(value); masked=secret; reveal=false; submit=std::move(done);
 }
 void Panel::notice(const String& text) {
@@ -47,58 +47,35 @@ void Panel::key(Key k) {
   dirty=true;
 }
 void Panel::line(int x,int y,int w,const String& text,uint16_t color) {
-  auto& d=M5Cardputer.Display;
-  if (w<=0) return;
-  d.setTextColor(color);
-  d.setClipRect(x,y,w,d.fontHeight());
-  if(d.textWidth(text)<=w)d.drawString(text,x,y);
-  else {
-    unsigned n=text.length();
-    while(n>0){
-      --n;
-      while(n && (uint8_t(text[n])&0xc0)==0x80)--n;
-      String prefix=text.substring(0,n);
-      if(d.textWidth(prefix+"…")<=w){d.drawString(prefix+"…",x,y);break;}
-    }
-  }
-  d.clearClipRect();
-}
-void Panel::bar(const String& title,const String& hint) {
-  auto& d=M5Cardputer.Display;
-  d.setFont(&fonts::efontCN_12);
-  d.fillRect(0,0,d.width(),15,bg);
-  line(3,1,d.width()-6,title,accent);
-  d.fillRect(0,d.height()-16,d.width(),16,bg);
-  line(3,d.height()-15,d.width()-6,message.length()?message:hint,muted);
+  view::label(M5Cardputer.Display,x,y,w,text.c_str(),color);
 }
 void Panel::draw() {
   if (message.length() && int32_t(millis()-messageUntil)>=0) { message=""; dirty=true; }
   if (!dirty) return;
   dirty=false;
   auto& d=M5Cardputer.Display;
-  if(!incremental || clearNext)d.fillScreen(bg);
+  bool full=!incremental || clearNext;
+  if(full)d.fillScreen(bg);
   clearNext=false;
-  bar(heading,footer);
+  if(!incremental) {
+    String position;
+    if(mode==Menu && !rows.empty())position=String(selected+1)+"/"+String(rows.size());
+    view::header(d,heading.c_str(),position.c_str());
+  }
+  const String& hint=message.length()?message:footer;
+  if(full || lastFooter!=hint){
+    view::footer(d,hint.c_str(),message.length()!=0);
+    lastFooter=hint;
+  }
   if (mode==Custom) {
     auto draw=paint;
     if (draw) draw();
   } else if (mode==Menu) {
-    int visible=(d.height()-32)/20;
+    int visible=(d.height()-32)/24;
     int start=std::max(0,selected-visible+1);
     for (int i=start;i<int(rows.size()) && i<start+visible;++i) {
-      int y=17+(i-start)*20;
-      if (i==selected) d.fillRoundRect(2,y,d.width()-4,19,3,focus);
-      line(6,y+2,d.width()-12,rows[i].name);
+      view::menuRow(d,i-start,rows[i].name.c_str(),i==selected,rows[i].value.c_str());
     }
-  } else {
-    String shown=buffer;
-    if (masked && !reveal) { shown=""; for (size_t i=0;i<buffer.length();++i) shown+='*'; }
-    while (shown.length() && d.textWidth(shown)>d.width()-14) {
-      unsigned n=1;
-      while(n<shown.length() && (uint8_t(shown[n])&0xc0)==0x80) ++n;
-      shown.remove(0,n);
-    }
-    d.drawRoundRect(2,43,d.width()-4,25,3,accent);
-    line(6,49,d.width()-12,shown+"_");
-  }
+    view::scrollBar(d,start,visible,rows.size());
+  } else view::input(d,buffer.c_str(),masked,reveal);
 }

@@ -89,7 +89,7 @@ void App::layoutCard(int index,int pos) {
   ui.menu(type->label,std::move(rows),[this,index]{layoutPage(index);});
 }
 void App::placement(String id,int target,int x,int y,int w,int h) {
-  ui.custom("放置卡片","方向键移动  Enter 放置  Esc 取消",[=](Key k){
+  ui.custom("放置卡片","方向键 移动  Enter 放置  Esc 取消",[=](Key k){
     if(k.held || k.released)return;
     if(k.back()){layoutPage(target);return;}
     if(k.enter){
@@ -101,11 +101,23 @@ void App::placement(String id,int target,int x,int y,int w,int h) {
     placement(id,target,std::clamp(x+k.dx(),0,2-w),std::clamp(y+k.dy(),0,2-h),w,h);
   },[=]{
     auto& d=M5Cardputer.Display;
-    for(JsonObjectConst c:draft["pages"][target]["cards"].as<JsonArrayConst>()) {
-      if(c["id"]==id)continue;
-      auto r=suite::cardRect(c); d.fillRect(r.x,r.y,r.w,r.h,Panel::pane);
-      ui.line(r.x+4,r.y+3,r.w-8,suite::findType(c["type"] | "")->label);
+    for(int row=0;row<2;++row)for(int col=0;col<2;++col)
+      d.drawRoundRect(2+col*120,17+row*52,116,48,5,view::edge);
+    const suite::CardType* moving=nullptr;
+    const suite::Rect dest{2+x*120,17+y*52,w*120-4,h*52-4};
+    bool occupied=false;
+    for(JsonObjectConst p:draft["pages"].as<JsonArrayConst>())for(JsonObjectConst c:p["cards"].as<JsonArrayConst>()){
+      auto type=suite::findType(c["type"] | "");
+      if(c["id"]==id){moving=type;continue;}
+      if(p["id"]!=draft["pages"][target]["id"])continue;
+      auto r=suite::cardRect(c);
+      occupied|=r.x<dest.x+dest.w && dest.x<r.x+r.w && r.y<dest.y+dest.h && dest.y<r.y+r.h;
+      view::card(d,r,{view::appIcon(type->id),type->label,""},false);
     }
-    d.drawRect(2+x*120,17+y*52,w*120-4,h*52-4,Panel::accent);
+    if(occupied){
+      d.drawRoundRect(dest.x,dest.y,dest.w,dest.h,6,view::orange);
+      d.drawRoundRect(dest.x+1,dest.y+1,dest.w-2,dest.h-2,5,view::orange);
+    }else if(moving)view::card(d,dest,{view::appIcon(moving->id),moving->label,"放置于此"},true);
   },[this,target]{layoutPage(target);});
+  ui.live=false;
 }

@@ -20,6 +20,10 @@ int main() {
   require(left.x == 2 && left.y == 17 && left.w == 116 && left.h == 100, "Minecraft occupies the left half");
   auto balance = suite::cardRect(pages[0]["cards"][2]);
   require(balance.x == 122 && balance.y == 69 && balance.w == 116 && balance.h == 48, "balance occupies bottom right");
+  JsonArrayConst cards=pages[0]["cards"];
+  require(suite::nextFocus(cards,0,1,0)==1 && suite::nextFocus(cards,1,0,1)==2 &&
+          suite::nextFocus(cards,2,-1,0)==0 && suite::nextFocus(cards,2,1,0)==2,
+          "keyboard focus follows the two-column desktop and stops at its edge");
   auto error=suite::placeCard(config,"server","main",1,0,1,2,true);
   require(!error.empty() && config["pages"][0]["cards"][0]["x"]==0,"a wide collision preserves the draft");
   error=suite::placeCard(config,"time","main",1,1,1,1,true);

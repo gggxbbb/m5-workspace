@@ -47,12 +47,16 @@ void App::fanView(){
   },[this]{
     auto info=fan.read();
     if(!info.connected)gesturing=false;
-    ui.line(5,20,230,info.connected?info.name:info.scanning?"正在扫描":"未连接 · Enter 选择风扇",Panel::accent);
+    auto& d=M5Cardputer.Display;
+    String speed=info.connected?(info.snapshot.valid?String(info.snapshot.speed)+"%":"等待读数"):(info.scanning?"正在扫描":"未连接");
+    view::reading(d,view::Icon::Fan,2,18,112,info.connected?info.name:"风扇",speed.c_str());
     if(info.connected && info.snapshot.valid){
       auto s=info.snapshot;
-      ui.line(5,39,230,"风速 "+String(s.speed)+"%     定时 "+String(s.timerRemainS/60)+" 分钟");
-      ui.line(5,58,230,"Turbo "+String(s.turboRemainS)+" 秒    "+(s.natureOn?"自然风":"标准风"));
-      ui.line(5,77,230,"风扇电池 "+String(s.battery.voltageMv/1000.0,2)+" V   "+String(s.battery.currentMa)+" mA");
+      ui.line(122,23,114,s.natureOn?"自然风":"标准风",Panel::accent);
+      ui.line(122,44,114,"定时 "+String(s.timerRemainS/60)+" 分钟");
+      ui.line(5,72,230,"Turbo "+String(s.turboRemainS)+" 秒    "+String(s.battery.voltageMv/1000.0,2)+" V    "+String(s.battery.currentMa)+" mA");
+    }else if(!info.connected){
+      ui.line(122,36,114,"Enter 选择风扇",Panel::muted);
     }
     ui.line(5,98,230,gesturing?"体感调速":info.message,Panel::muted);
   },[this]{home();});

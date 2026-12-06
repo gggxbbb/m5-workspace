@@ -126,7 +126,7 @@ void App::tick() {
     }
     gestureAt=millis();
   }
-  if (ui.mode==Panel::Custom && millis()-lastScreen>=(demoTone?100u:500u)) { ui.dirty=true; lastScreen=millis(); }
+  if (ui.mode==Panel::Custom && ui.live && millis()-lastScreen>=(demoTone?100u:500u)) { ui.dirty=true; lastScreen=millis(); }
   if(Serial.available() && Serial.read()=='?') {
     auto radio=handheld::radioStats();
     Serial.printf("suite board=%d adv=%d view=%s wifi=%d heap=%u min=%u largest=%u rev=%u lan=%s web=%d tx=%lu rx=%lu\n",
@@ -144,11 +144,10 @@ void App::home() {
   M5Cardputer.Display.setRotation(1);
   auto pages=state.config["pages"].as<JsonArrayConst>();
   if (page>=int(pages.size())) page=0;
-  const int voltage=M5.Power.getBatteryVoltage();
-  String title=pages[page]["name"].as<String>()+"   "+String(page+1)+"/"+String(pages.size());
-  if(voltage>0) title+="   "+String(voltage/1000.0,2)+" V";
-  ui.custom(title,"Enter 打开   Opt+方向键 翻页",[this](Key k){desktopKey(k);},[this]{drawDesktop();},{});
+  String title=pages[page]["name"].as<String>();
+  ui.custom(title,view::desktopKeys,[this](Key k){desktopKey(k);},[this]{drawDesktop();},{});
   ui.incremental=true;
+  desktopHeader="";
   for(auto& stamp:cardStamp)stamp="";
 }
 
@@ -173,31 +172,40 @@ void App::desktopKey(Key k) {
     return;
   }
   if (!k.dx() && !k.dy()) return;
-  auto from=suite::cardRect(active);
-  int best=INT_MAX, target=focus;
-  for (size_t i=0;i<cards.size();++i) {
-    auto to=suite::cardRect(cards[i]);
-    int dx=to.x+to.w/2-from.x-from.w/2, dy=to.y+to.h/2-from.y-from.h/2;
-    int along=dx*k.dx()+dy*k.dy();
-    if (along<=0) continue;
-    int score=along+3*abs(dx*k.dy()-dy*k.dx());
-    if (score<best) { best=score; target=i; }
-  }
-  focus=target; ui.dirty=true;
+  focus=suite::nextFocus(cards,focus,k.dx(),k.dy());
+  ui.dirty=true;
 }
 
 void App::drawDesktop() {
   auto pages=state.config["pages"].as<JsonArrayConst>();
   if (page>=int(pages.size())) page=0;
   JsonArrayConst cards=pages[page]["cards"];
+  if(focus>=int(cards.size()))focus=0;
+  if(!batteryAt || millis()-batteryAt>=15000){
+    batteryMv=M5.Power.getBatteryVoltage();
+    batteryAt=millis();
+  }
+  String status=String(page+1)+"/"+String(pages.size());
+  if(batteryMv>0)status+="   "+String(batteryMv/1000.0,2)+" V";
+  int online=state.online();
+  if(desktopHeader!=status || desktopNetwork!=online){
+    view::header(M5Cardputer.Display,ui.heading.c_str(),status.c_str(),online);
+    desktopHeader=status;desktopNetwork=online;
+  }
   if (!cards.size()) ui.line(8,48,222,"Fn+E 添加卡片，空格打开应用");
   for (size_t i=0;i<cards.size();++i) drawCard(cards[i],i);
 }
 
 void App::listApps() {
   desktop=false;
-  std::vector<Choice> rows;
-  for (auto t:suite::cardTypes) rows.push_back({t.label,[this,t]{openApp(t.id);}});
-  rows.push_back({"网页管理",[this]{web();}});
-  ui.menu("应用",std::move(rows),[this]{home();});
+  ui.custom("应用",view::launcherKeys,[this](Key k){
+    if(k.released)return;
+    if(k.back() && !k.held){home();return;}
+    if(k.enter && !k.held){openApp(view::appId(launcherIndex));return;}
+    if(k.dx() || k.dy()){
+      launcherIndex=(launcherIndex+view::appCount+k.dx()+k.dy())%view::appCount;
+      ui.dirty=true;
+    }
+  },[this]{view::launcher(M5Cardputer.Display,launcherIndex);},[this]{home();});
+  ui.live=false;
 }

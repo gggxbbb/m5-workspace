@@ -14,6 +14,28 @@
 
 导航方向对应键帽上的 `;`（上）、`.`（下）、`,`（左）和 `/`（右）。编辑文字时可以输入这些标点。退出普通页面使用左上角的返回键。
 
+## 在电脑上预览界面
+
+Windows 预览器和固件共用 M5GFX 绘制代码、中文字库、桌面布局和焦点移动规则。窗口将 240 × 135 像素放大三倍。时钟读取电脑时间并换算为北京时间，设备卡片显示离线状态。
+
+![首页、应用启动器、设备页与设置列表](docs/ui-overview.png)
+
+在工作区根目录使用 Visual Studio 2022 的 C++ 工具和 CMake 构建预览器。
+
+```powershell
+cmake -S cardputer-adv-suite/tools/ui-sim -B cardputer-adv-suite/.build/ui-sim -G "Visual Studio 17 2022" -A x64
+cmake --build cardputer-adv-suite/.build/ui-sim --config Release
+./cardputer-adv-suite/.build/ui-sim/Release/ui-sim.exe
+```
+
+按 `F1` 至 `F4` 分别查看桌面、启动器、设置列表和密码输入框。方向键移动焦点，`Page Up` 和 `Page Down` 切换桌面页。密码输入框接受键盘输入和退格，`F5` 切换可见性。预览器只在当前窗口保存输入。运行以下命令可导出原始分辨率的 PNG，覆盖四种卡片尺寸。
+
+```powershell
+./cardputer-adv-suite/.build/ui-sim/Release/ui-sim.exe --export ./cardputer-adv-suite/.build/ui-frames
+```
+
+机身主题与图标尺寸的来源见[出厂界面参考](docs/official-ui-research.md)。
+
 ## 手机配置
 
 在同一局域网内，按 `W` 查看网页地址和六位配对码。也可以从机身开启直连热点。网页由设备提供，支持编辑桌面、管理服务器和风扇预设、调整显示与声音，以及查看服务器的原始响应。Wi-Fi 密码及 DeepSeek 密钥可以在机身或直连热点网页输入。

@@ -40,7 +40,7 @@ void App::group(String name) {
   for (auto f:suite::fields) if (name==f.group) {
     JsonVariantConst v=draft["settings"][f.key];
     String display=f.kind==suite::ValueKind::Toggle?(v.as<bool>()?"开":"关"):v.as<String>();
-    rows.push_back({String(f.label)+"   "+display,[this,f]{editField(f);}});
+    rows.push_back({f.label,[this,f]{editField(f);},display});
   }
   if (name=="DeepSeek") rows.push_back({state.apiKey.length()?"更换已设置的密钥":"输入 API 密钥",[this]{
     unsigned rev=draftRevision;
@@ -175,7 +175,7 @@ void App::scan(bool refresh) {
     String n=WiFi.SSID(i);
     if (n.isEmpty() || !names.insert(n).second) continue;
     bool open=WiFi.encryptionType(i)==WIFI_AUTH_OPEN;
-    rows.push_back({n+"   "+String(WiFi.RSSI(i)),[this,n,open]{if (open) connect(n,""); else passwordFor(n);}});
+    rows.push_back({n,[this,n,open]{if (open) connect(n,""); else passwordFor(n);},String(WiFi.RSSI(i))+" dBm"});
   }
   rows.push_back({"手动输入名称",[this]{ui.input("网络名称","",false,[this](String n){passwordFor(n);},[this]{network();});}});
   rows.push_back({"重新扫描",[this]{scan(true);}});

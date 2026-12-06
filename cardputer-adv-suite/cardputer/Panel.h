@@ -1,5 +1,6 @@
 #pragma once
 #include <M5Cardputer.h>
+#include "SuiteView.h"
 #include <functional>
 #include <vector>
 
@@ -12,7 +13,7 @@ struct Key {
   int dx() const { return ch==',' ? -1 : ch=='/' ? 1 : 0; }
   int dy() const { return ch==';' ? -1 : ch=='.' ? 1 : 0; }
 };
-struct Choice { String name; Action open; };
+struct Choice { String name; Action open; String value; };
 
 class Panel {
  public:
@@ -23,7 +24,7 @@ class Panel {
   String heading, footer, message;
   uint32_t messageUntil=0;
   uint32_t generation=1;
-  bool dirty=true,incremental=false,clearNext=true;
+  bool dirty=true,incremental=false,clearNext=true,live=true;
   int selected=0;
   void menu(String title,std::vector<Choice> choices,Action parent,int index=0);
   void input(String title,String value,bool secret,std::function<void(String)> done,Action cancel);
@@ -31,12 +32,12 @@ class Panel {
   void notice(const String& text);
   void key(Key k);
   void draw();
-  void bar(const String& title,const String& hint);
-  void line(int x,int y,int w,const String& text,uint16_t color=0xFFFF);
-  static constexpr uint16_t bg=0x1083, pane=0x2146, focus=0x2530, accent=0x5EFA, muted=0xA534;
+  void line(int x,int y,int w,const String& text,uint16_t color=view::paper);
+  static constexpr uint16_t bg=view::bg, pane=view::pane, accent=view::lime, muted=view::muted;
  private:
   std::vector<Choice> rows;
   String buffer;
+  String lastFooter;
   bool masked=false, reveal=false;
   std::function<void(String)> submit;
 };
