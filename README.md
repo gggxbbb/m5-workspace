@@ -8,7 +8,7 @@
 
 | 项目 | 功能 | 状态 |
 |---|---|---|
-| [throw-trainer](throw-trainer/README.md) | StickS3 握持挥手估算投距，对比同一次挥动的理论最佳松键时刻 | 已刷写，实机已确认倒置竖屏配置和六轴读数，松键时机已用动作数据回放验证 |
+| [throw-trainer](throw-trainer/README.md) | StickS3 挥手估算投距和最佳松键时刻，Windows 蓝牙上位机显示按下 A 到松开 A 的惯导轨迹与六轴读数 | 已刷写，已通过蓝牙读取实机挥动记录并回放轨迹 |
 | [cardputer-adv-suite](cardputer-adv-suite/README.md) | Cardputer-Adv 模块化桌面、键盘配网、内置网页及六项应用和工具 | 已刷机，键盘配网、网页编辑和 Minecraft 查询已通过实机验证 |
 | [w96p-remote](w96p-remote/README.md) | 通过低功耗蓝牙（BLE）遥控 Witrn W96P/W66D 风扇，支持按键、体感手势和彩屏界面 | 协议层与 M5StickS3 固件已通过编译，待真机联调 |
 | [liangzi-meter](liangzi-meter/README.md) | 显示北京时间、DeepSeek 峰谷状态与账户余额，通过 PyQt6 配置工具下发设置 | 可用 |

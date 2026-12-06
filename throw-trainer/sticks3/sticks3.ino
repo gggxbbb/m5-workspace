@@ -3,6 +3,7 @@
 #include <ArduinoEigen.h>
 #include <ThrowMotion.h>
 #include "Screen.h"
+#include "Recorder.h"
 
 using throwing::Vector;
 
@@ -18,9 +19,9 @@ static throwing::ReleaseButton releaseButton;
 static throwing::Limit firstLimit;
 static uint8_t freshSensors;
 static int heightCm = 150;
-static constexpr int buttonAPin = 11;
 
 static void retry(const char* reason, const char* action) {
+  recorder::finished(NAN, NAN);
   stage = Stage::Finished;
   screen::message(M5.Display, "请重新挥动", reason, action, "按住 A 再试");
 }
@@ -59,13 +60,13 @@ static void calibrate(uint32_t now, const Vector& accel, const Vector& gyro) {
   if (now - calibrationStart < 400000) return;
   stillAccel = accelSum / calibrationCount;
   gyroBias = gyroSum / calibrationCount;
+  recorder::ready(now);
   screen::message(M5.Display, "可以挥动", "向前挥手", "出手时松开 A", "在前方停稳");
   if (!M5.Speaker.tone(1600, 80)) {
     retry("提示音播放失败", "请再试一次");
     return;
   }
   stage = Stage::Ready;
-  lastSample = micros();
 }
 
 static float releaseSeconds() {
@@ -78,17 +79,20 @@ static void finishClippedSwing() {
   if (timing == throwing::ClipTiming::Debouncing) return;
   const char* name = screen::limitName(firstLimit);
   if (timing == throwing::ClipTiming::BeforeRelease) {
+    recorder::finished(NAN, NAN);
     stage = Stage::Finished;
     screen::message(M5.Display, "请重新挥动", "松键前超量程", name, "按住 A 再试");
     return;
   }
   throwing::Release release;
   if (stage != Stage::Recording || !swing.estimateAtRelease(releaseSeconds(), heightCm * 0.01f, release)) {
+    recorder::finished(NAN, NAN);
     stage = Stage::Finished;
     screen::message(M5.Display, "投距无法估算", "松键后超量程", name, "按住 A 再试");
     return;
   }
   stage = Stage::Finished;
+  recorder::finished(release.distance, NAN);
   screen::clipped(M5.Display, release.distance, firstLimit);
 }
 
@@ -101,6 +105,7 @@ static void finishSwing() {
     case throwing::Quality::Good: break;
   }
   stage = Stage::Finished;
+  recorder::finished(result.actual.distance, result.best.distance);
   screen::result(M5.Display, result);
 }
 
@@ -160,6 +165,12 @@ void setup() {
     screen::message(M5.Display, "扬声器故障", "请检查设备", "并重新启动", "提示音不可用");
     return;
   }
+  if (!recorder::begin()) {
+    stage = Stage::Fault;
+    faultReason = "motion recorder initialization failed";
+    screen::message(M5.Display, "记录初始化失败", "请重新启动", "检查串口状态", "蓝牙与运动记录");
+    return;
+  }
   screen::idle(M5.Display, heightCm * 0.01f);
 }
 
@@ -170,11 +181,14 @@ void loop() {
     if (stage == Stage::Fault) {
       Serial.printf("throw-trainer: %s\n", faultReason);
     } else {
-      const unsigned fresh = M5.Imu.update();
-      Vector raw(M5.Imu.getRawData(0), M5.Imu.getRawData(1), M5.Imu.getRawData(2));
-      Serial.printf("throw-trainer: BMI270 ready, fresh=%u, accel=%.3f g, height=%d cm, lcd=%dx%d rotation=%u speaker=%u\n",
-                    fresh, raw.norm() * (16.0f / 32768), heightCm,
-                    M5.Display.width(), M5.Display.height(), M5.Display.getRotation(), M5.Speaker.isRunning());
+      const auto frame = recorder::latest();
+      Vector raw(frame.raw[0], frame.raw[1], frame.raw[2]);
+      uint32_t frames, peak, breaks;
+      recorder::fifoStats(frames, peak, breaks);
+      Serial.printf("throw-trainer: BMI270 ready, fresh=%u, accel=%.3f g, height=%d cm, lcd=%dx%d rotation=%u speaker=%u ble=1 fifo=%lu batch=%lu breaks=%lu\n",
+                    frame.fresh, raw.norm() * (16.0f / 32768), heightCm,
+                    M5.Display.width(), M5.Display.height(), M5.Display.getRotation(), M5.Speaker.isRunning(),
+                    (unsigned long)frames, (unsigned long)peak, (unsigned long)breaks);
     }
   }
   if (stage == Stage::Idle || stage == Stage::Finished) {
@@ -184,18 +198,19 @@ void loop() {
       screen::idle(M5.Display, heightCm * 0.01f);
     }
     if (M5.BtnA.wasPressed()) {
+      lastSample = micros();
+      recorder::scoringStarted(lastSample);
       screen::message(M5.Display, "正在校准", "保持起手姿势", "继续按住 A", "等候挥动提示");
       stage = Stage::Calibrating;
       releaseButton = {};
       firstLimit = throwing::Limit::None;
       calibrationCount = 0;
       freshSensors = 0;
-      M5.Imu.update();
-      lastSample = micros();
     }
   } else if (stage != Stage::Fault) {
     // 记录松键电平首次出现的时间，消抖确认后仍使用这个时间比较采样先后。
-    releaseButton.observe(digitalRead(buttonAPin) == HIGH, micros());
+    releaseButton.observe(digitalRead(recorder::buttonPin) == HIGH, micros());
+    if (recorder::released(releaseButton.time)) releaseButton.confirmed = releaseButton.pending = true;
     if (stage == Stage::Calibrating && releaseButton.confirmed) {
       retry("请按住 A 键", "直到校准完成");
       return;
@@ -205,27 +220,38 @@ void loop() {
       delay(1);
       return;
     }
-    const auto fresh = M5.Imu.update();
-    const uint32_t now = micros();
-    freshSensors |= fresh;
     constexpr uint8_t both = m5::IMU_Class::sensor_mask_accel | m5::IMU_Class::sensor_mask_gyro;
-    if (fresh & both) {
+    recorder::Frame frame;
+    while (recorder::next(frame)) {
+      const uint32_t now = frame.us;
+      if (static_cast<int32_t>(now - lastSample) <= 0) continue;
+      const uint8_t fresh = frame.fresh;
+      if (fresh & recorder::discontinuity) {
+        if (stage == Stage::Recording) { retry("采样中断", "请再挥动一次"); break; }
+        calibrationCount = 0;
+        lastSample = now;
+        continue;
+      }
+      freshSensors |= fresh;
       // 直接按配置的量程换算原始读数，保留两个传感器共同的右手坐标系。
-      const Vector accel = Vector(M5.Imu.getRawData(0), M5.Imu.getRawData(1), M5.Imu.getRawData(2)) * (16.0f / 32768);
-      const Vector gyro = Vector(M5.Imu.getRawData(3), M5.Imu.getRawData(4), M5.Imu.getRawData(5)) * (2000.0f / 32768);
+      const Vector accel = Vector(frame.raw[0], frame.raw[1], frame.raw[2]) * (16.0f / 32768);
+      const Vector gyro = Vector(frame.raw[3], frame.raw[4], frame.raw[5]) * (2000.0f / 32768);
       if (stage != Stage::Calibrating) {
         firstLimit = throwing::sensorLimit(accel, gyro, fresh & m5::IMU_Class::sensor_mask_accel,
                                           fresh & m5::IMU_Class::sensor_mask_gyro);
       }
       if (firstLimit != throwing::Limit::None) {
         limitTime = now;
+        recorder::limit(now);
         finishClippedSwing();
+        break;
       } else if ((freshSensors & both) == both) {
         freshSensors = 0;
         sample(now, accel, gyro);
+        if (stage == Stage::Finished) break;
       }
     }
-    if (firstLimit == throwing::Limit::None && static_cast<int32_t>(now - lastSample) > 100000) {
+    if (stage != Stage::Finished && firstLimit == throwing::Limit::None && micros() - lastSample > 100000) {
       retry("传感器数据中断", "请再试一次");
     }
   }
